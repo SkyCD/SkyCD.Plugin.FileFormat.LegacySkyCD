@@ -24,4 +24,7 @@
     <ItemGroup>
         <AssemblyMetadata Include="AuthorUrl" Value="https://sourceforge.net/projects/skycd/"/>
     </ItemGroup>
+    <ItemGroup>
+        <EmbeddedResource Include="Translations/*.yaml" />
+    </ItemGroup>
 </Project>
