@@ -18,7 +18,7 @@ internal static class LegacyScdBinaryWriter
     private const int FixedPropertiesLength = 5392;
     private static readonly Encoding Ansi = LegacyEncoding.Windows1252;
 
-    public static void Write(Stream target, LegacyScdCatalog catalog, IProgress<int>? progress,
+    public static void Write(Stream target, LegacyScdCatalog catalog,
         CancellationToken cancellationToken)
     {
         var nodes = LegacyScdBinaryPaths.BuildNodes(catalog.Entries.Select(entry => (entry.Path, entry.SizeBytes)),
@@ -42,10 +42,7 @@ internal static class LegacyScdBinaryWriter
             WriteString(writer, node.Parent);
             WriteString(writer, node.Key);
             WriteString(writer, node.Text);
-            progress?.Report((int)((index + 1d) / Math.Max(nodes.Count, 1) * 100d));
         }
-
-        progress?.Report(100);
     }
 
     private static void WriteFixed(BinaryWriter writer, string value, int length)

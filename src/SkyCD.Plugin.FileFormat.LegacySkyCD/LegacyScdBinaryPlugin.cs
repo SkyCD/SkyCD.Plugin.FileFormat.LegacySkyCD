@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using SkyCD.SDK.Capabilities.Catalog;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -8,13 +9,12 @@ using SkyCD.FileFormats;
 using SkyCD.Text.Encodings;
 using SkyCD.SDK.Capabilities.FileFormats;
 using SkyCD.Plugin.FileFormat.LegacySkyCD.Export;
-using SkyCD.Plugin.FileFormat.LegacySkyCD.Models;
 using SkyCD.Plugin.FileFormat.LegacySkyCD.Parsing;
 
 namespace SkyCD.Plugin.FileFormat.LegacySkyCD;
 
 /// <summary>Exports SCD catalogs using the VB6 binary layout.</summary>
-public sealed class LegacyScdBinaryPlugin : IFileFormatPluginCapability, IDataLossAwareFileFormatCapability
+public sealed class LegacyScdBinaryPlugin : IFileWriter
 {
     public FileFormatDescriptor SupportedFormat =>
         new(
@@ -25,13 +25,15 @@ public sealed class LegacyScdBinaryPlugin : IFileFormatPluginCapability, IDataLo
             CanRead: false,
             CanWrite: true);
 
-    public bool PreservesCatalogScope => false;
-
     /// <summary>Version of the desktop final-row size projection supported by this writer.</summary>
     public int LegacyFinalSizeProjectionVersion => 1;
 
-    public FileFormatDataLossAssessment AssessDataLoss(FileFormatDataLossRequest request)
+    public async Task<IReadOnlyList<FileFormatDataLossItem>> AssessDataLossAsync(string fileName,
+        IAsyncEnumerable<CatalogRecord> records,
+        CancellationToken cancellationToken = default)
     {
+        var request = await LegacyTextDataLoss.BuildRequestAsync(SupportedFormat.FormatId, fileName, records,
+            cancellationToken);
         var items = LegacyTextDataLoss.Assess(request, preservesMediaKind: true).Items.ToList();
         var encoding = LegacyEncoding.Windows1252;
         var affected = 0;
@@ -54,56 +56,18 @@ public sealed class LegacyScdBinaryPlugin : IFileFormatPluginCapability, IDataLo
                 FileFormatDataLossFields.Windows1252Names, affected, sample));
         }
 
-        return new FileFormatDataLossAssessment(items);
+        return items;
     }
 
-    public Task<FileFormatReadResult> ReadAsync(FileFormatReadRequest request,
-        CancellationToken cancellationToken = default) =>
-        Task.FromResult(new FileFormatReadResult { Success = false, Error = "Binary SCD import is provided by the combined SCD reader." });
-
-    public Task<FileFormatWriteResult> WriteAsync(FileFormatWriteRequest request,
-        CancellationToken cancellationToken = default)
+    public async Task<long> WriteAsync(string destinationPath, IAsyncEnumerable<CatalogRecord> records,
+        IReadOnlyDictionary<string, object?>? metadata = null, CancellationToken cancellationToken = default)
     {
-        try
-        {
-            var catalog = ResolveCatalog(request.Payload);
-            if (catalog is null)
-            {
-                return Task.FromResult(new FileFormatWriteResult { Success = false, Error = "Payload must be LegacyScdCatalog." });
-            }
-
-            LegacyScdBinaryWriter.Write(request.Target, catalog, request.Progress, cancellationToken);
-            return Task.FromResult(new FileFormatWriteResult { Success = true });
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            return Task.FromResult(new FileFormatWriteResult { Success = false, Error = exception.Message });
-        }
-    }
-
-    private static LegacyScdCatalog? ResolveCatalog(object? payload)
-    {
-        if (payload is LegacyScdCatalog typed)
-        {
-            return typed;
-        }
-
-        if (payload is not IEnumerable<Dictionary<string, object?>> rows)
-        {
-            return null;
-        }
-
-        var catalog = new LegacyScdCatalog();
-        foreach (var entry in LegacyRowPaths.Build(rows))
-        {
-            catalog.Entries.Add(new LegacyScdEntry
-            {
-                Path = entry.Path,
-                SizeBytes = entry.SizeBytes,
-                IsDirectory = entry.IsDirectory
-            });
-        }
-
-        return catalog;
+        cancellationToken.ThrowIfCancellationRequested();
+        var catalog = await LegacyRowPaths.BuildCatalogAsync(records, textFormat: false, cancellationToken);
+        await using var destination = new FileStream(destinationPath, FileMode.CreateNew, FileAccess.Write,
+            FileShare.None, bufferSize: 4096, useAsync: true);
+        LegacyScdBinaryWriter.Write(destination, catalog, cancellationToken);
+        await destination.FlushAsync(cancellationToken);
+        return destination.Length;
     }
 }

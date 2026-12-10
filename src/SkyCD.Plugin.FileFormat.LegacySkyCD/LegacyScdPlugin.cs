@@ -2,18 +2,20 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Collections.ObjectModel;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using SkyCD.SDK.Capabilities.FileFormats;
+using SkyCD.SDK.Capabilities.Catalog;
 using SkyCD.Plugin.FileFormat.LegacySkyCD.Exceptions;
 using SkyCD.Plugin.FileFormat.LegacySkyCD.Export;
-using SkyCD.Plugin.FileFormat.LegacySkyCD.Models;
 using SkyCD.Plugin.FileFormat.LegacySkyCD.Parsing;
 
 namespace SkyCD.Plugin.FileFormat.LegacySkyCD;
 
-public sealed class LegacyScdPlugin : IFileFormatPluginCapability, IDataLossAwareFileFormatCapability
+public sealed class LegacyScdPlugin : IFileReader, IFileWriter
 {
     public FileFormatDescriptor SupportedFormat =>
         new(
@@ -24,118 +26,78 @@ public sealed class LegacyScdPlugin : IFileFormatPluginCapability, IDataLossAwar
             CanRead: true,
             CanWrite: true);
 
-    public bool PreservesCatalogScope => false;
-
     /// <summary>Version of the desktop final-row size projection supported by this writer.</summary>
     public int LegacyFinalSizeProjectionVersion => 1;
 
-    public FileFormatDataLossAssessment AssessDataLoss(FileFormatDataLossRequest request) =>
-        LegacyTextDataLoss.Assess(request, textFormat: true);
-
-    public async Task<FileFormatReadResult> ReadAsync(FileFormatReadRequest request,
+    public async Task<IReadOnlyList<FileFormatDataLossItem>> AssessDataLossAsync(string fileName,
+        IAsyncEnumerable<CatalogRecord> records,
         CancellationToken cancellationToken = default)
     {
+        var request = await LegacyTextDataLoss.BuildRequestAsync(SupportedFormat.FormatId, fileName, records,
+            cancellationToken);
+        var assessment = LegacyTextDataLoss.Assess(request, textFormat: true);
+        return assessment.Items;
+    }
+
+    public FileReadResult ReadAsync(string sourcePath, CancellationToken cancellationToken = default) =>
+        new(ReadRecordsAsync(sourcePath, cancellationToken), ReadOnlyDictionary<string, object?>.Empty);
+
+    private static async IAsyncEnumerable<CatalogRecord> ReadRecordsAsync(string sourcePath,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
         cancellationToken.ThrowIfCancellationRequested();
-        try
+        await using var source = File.OpenRead(sourcePath);
+        var signature = new byte[(int)Math.Min(source.Length, 12)];
+        await source.ReadExactlyAsync(signature, cancellationToken);
+        source.Position = 0;
+        if (Encoding.ASCII.GetString(signature).Equals("# SkyCD File", StringComparison.OrdinalIgnoreCase))
         {
-            using var buffered = new MemoryStream();
-            await request.Source.CopyToAsync(buffered, cancellationToken);
-            buffered.Position = 0;
-            var signature = new byte[(int)Math.Min(buffered.Length, 12)];
-            buffered.ReadExactly(signature);
-            buffered.Position = 0;
-            if (Encoding.ASCII.GetString(signature).Equals("# SkyCD File", StringComparison.OrdinalIgnoreCase))
-            {
-                var binaryCatalog = LegacyScdBinaryReader.Read(buffered, cancellationToken);
-                request.Progress?.Report(100);
-                return new FileFormatReadResult { Success = true, Payload = binaryCatalog };
-            }
-
-            using var reader = new StreamReader(buffered, Encoding.UTF8, leaveOpen: true);
-            var catalog = new LegacyScdCatalog();
-            string? line;
-            var processed = 0;
-
-            while ((line = await reader.ReadLineAsync(cancellationToken)) is not null)
+            foreach (var entry in LegacyScdBinaryReader.Read(source, cancellationToken).Entries)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                processed++;
-                if (LegacyCatalogLine.IsIgnored(line))
-                {
-                    continue;
-                }
-
-                if (line.Contains('\0'))
-                    throw new InvalidLegacyScdBinaryException("unrecognized binary header");
-
-                var parsed = LegacyCatalogLine.ParseTextRecord(line.Trim());
-                catalog.Entries.Add(new LegacyScdEntry
-                {
-                    Path = parsed.Path,
-                    SizeBytes = parsed.SizeBytes,
-                    IsDirectory = parsed.IsDirectory
-                });
-
-                request.Progress?.Report(Math.Min(100, processed % 100));
+                yield return ToRecord(entry.Path, entry.SizeBytes, entry.IsDirectory);
             }
 
-            request.Progress?.Report(100);
-            return new FileFormatReadResult { Success = true, Payload = catalog };
+            yield break;
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+
+        using var reader = new StreamReader(source, Encoding.UTF8, leaveOpen: true);
+        while (await reader.ReadLineAsync(cancellationToken) is { } line)
         {
-            return new FileFormatReadResult { Success = false, Error = exception.Message };
+            cancellationToken.ThrowIfCancellationRequested();
+            if (LegacyCatalogLine.IsIgnored(line))
+            {
+                continue;
+            }
+
+            if (line.Contains('\0'))
+            {
+                throw new InvalidLegacyScdBinaryException("unrecognized binary header");
+            }
+
+            var parsed = LegacyCatalogLine.ParseTextRecord(line.Trim());
+            yield return ToRecord(parsed.Path, parsed.SizeBytes, parsed.IsDirectory);
         }
     }
 
-    public async Task<FileFormatWriteResult> WriteAsync(FileFormatWriteRequest request,
-        CancellationToken cancellationToken = default)
+    private static CatalogRecord ToRecord(string path, long? sizeBytes, bool isDirectory) =>
+        new(string.Empty, string.Empty, isDirectory ? CatalogRecordKind.Folder : CatalogRecordKind.File)
+        {
+            Path = path,
+            Size = sizeBytes.GetValueOrDefault()
+        };
+
+    public async Task<long> WriteAsync(string destinationPath, IAsyncEnumerable<CatalogRecord> records,
+        IReadOnlyDictionary<string, object?>? metadata = null, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        try
-        {
-            var catalog = ResolveCatalog(request.Payload);
-            if (catalog is null)
-            {
-                return new FileFormatWriteResult { Success = false, Error = "Payload must be LegacyScdCatalog." };
-            }
+        var catalog = await LegacyRowPaths.BuildCatalogAsync(records, textFormat: true, cancellationToken);
+        var entries = catalog.Entries.Select(entry => (entry.Path, entry.SizeBytes)).ToArray();
+        LegacyCatalogLine.ValidateForWrite(entries, cancellationToken, rejectNullCharacters: true);
 
-            var entries = catalog.Entries.Select(entry => (entry.Path, entry.SizeBytes)).ToArray();
-            LegacyCatalogLine.ValidateForWrite(entries, cancellationToken, rejectNullCharacters: true);
-
-            await LegacyCatalogWriter.WriteAllAsync(request.Target, entries, request.Progress,
-                cancellationToken);
-            return new FileFormatWriteResult { Success = true };
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            return new FileFormatWriteResult { Success = false, Error = exception.Message };
-        }
-    }
-
-    private static LegacyScdCatalog? ResolveCatalog(object? payload)
-    {
-        if (payload is LegacyScdCatalog typed)
-        {
-            return typed;
-        }
-
-        if (payload is not IEnumerable<Dictionary<string, object?>> rows)
-        {
-            return null;
-        }
-
-        var catalog = new LegacyScdCatalog();
-        foreach (var entry in LegacyRowPaths.Build(rows, textFormat: true))
-        {
-            catalog.Entries.Add(new LegacyScdEntry
-            {
-                Path = entry.Path,
-                SizeBytes = entry.SizeBytes,
-                IsDirectory = entry.IsDirectory
-            });
-        }
-
-        return catalog;
+        await using var destination = new FileStream(destinationPath, FileMode.CreateNew, FileAccess.Write,
+            FileShare.None, bufferSize: 4096, useAsync: true);
+        await LegacyCatalogWriter.WriteAllAsync(destination, entries, cancellationToken);
+        return destination.Length;
     }
 }
