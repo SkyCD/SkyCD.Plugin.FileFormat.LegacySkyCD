@@ -18,14 +18,9 @@ namespace SkyCD.Plugin.FileFormat.LegacySkyCD;
 
 public sealed class LegacyScdPlugin : IFileReader, IFileWriter
 {
-    public LegacyScdPlugin()
+    public LegacyScdPlugin(ITranslationRegistry? registry = null)
     {
-    }
-
-    public LegacyScdPlugin(ITranslationRegistry registry) : this()
-    {
-        ArgumentNullException.ThrowIfNull(registry);
-        registry.RegisterCatalog(new EmbeddedTranslationCatalog(typeof(LegacyScdPlugin).Assembly,
+        registry?.RegisterCatalog(new EmbeddedTranslationCatalog(typeof(LegacyScdPlugin).Assembly,
             "SkyCD.Plugin.FileFormat.LegacySkyCD.Translations."));
     }
 
