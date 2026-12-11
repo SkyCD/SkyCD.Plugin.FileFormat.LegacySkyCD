@@ -32,9 +32,16 @@ public sealed class LegacyScdBinaryPlugin : IFileWriter
         IAsyncEnumerable<CatalogRecord> records,
         CancellationToken cancellationToken = default)
     {
-        var request = await LegacyTextDataLoss.BuildRequestAsync(SupportedFormat.FormatId, fileName, records,
-            cancellationToken);
+        var source = await records.ToArrayAsync(cancellationToken);
+        var request = await LegacyTextDataLoss.BuildRequestAsync(SupportedFormat.FormatId, fileName,
+            source.ToAsyncEnumerable(), cancellationToken);
         var items = LegacyTextDataLoss.Assess(request, preservesMediaKind: true).Items.ToList();
+        var lostMedia = LegacyRowPaths.Build(source)
+            .Where(entry => source[entry.SourceIndex].Kind == CatalogRecordKind.Media && !IsMediaRootPath(entry.Path))
+            .Select(entry => request.Entries[entry.SourceIndex])
+            .ToArray();
+        items.AddRange(FileFormatDataLossAssessmentBuilder.AssessEntries(request with { Entries = lostMedia },
+            FileFormatEntryFieldSupport.All & ~FileFormatEntryFieldSupport.Kind));
         var encoding = LegacyEncoding.Windows1252;
         var affected = 0;
         string? sample = null;
@@ -59,6 +66,13 @@ public sealed class LegacyScdBinaryPlugin : IFileWriter
         return items;
     }
 
+    private static bool IsMediaRootPath(string path)
+    {
+        var root = path.TrimEnd('\\');
+        return !root.Contains('\\') &&
+               ((root.Length == 2 && char.IsLetter(root[0]) && root[1] == ':') ||
+                (root.StartsWith('[') && root.EndsWith(']')));
+    }
     public async Task<long> WriteAsync(string destinationPath, IAsyncEnumerable<CatalogRecord> records,
         IReadOnlyDictionary<string, object?>? metadata = null, CancellationToken cancellationToken = default)
     {

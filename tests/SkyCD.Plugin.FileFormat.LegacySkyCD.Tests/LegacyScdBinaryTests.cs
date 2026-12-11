@@ -105,6 +105,20 @@ public sealed class LegacyScdBinaryTests
         Assert.Equal(("n0000001", "n0000004", "Empty"), nodes[3]);
     }
 
+    [Fact]
+    public async Task AssessDataLoss_ReportsOnlyMediaWhoseProjectedPathsLoseTheirKind()
+    {
+        CatalogRecord[] rows =
+        [
+            new("root-media", "[Disc]", CatalogRecordKind.Media),
+            new("folder", "Library", CatalogRecordKind.Folder),
+            new("nested-media", "[Nested]", CatalogRecordKind.Media) { ParentId = "folder" },
+            new("plain-media", "Plain", CatalogRecordKind.Media)
+        ];
+        var loss = await new LegacyScdBinaryPlugin().AssessDataLossAsync("catalog.scd", rows.ToAsyncEnumerable());
+        var kind = Assert.Single(loss, item => item.Name == FileFormatDataLossFields.Kind);
+        Assert.Equal(2, kind.AffectedCount);
+    }
     private static List<(string Parent, string Key, string Text)> DecodeHistoricalNodes(byte[] bytes)
     {
         using var stream = new MemoryStream(bytes, 5519, bytes.Length - 5519);
