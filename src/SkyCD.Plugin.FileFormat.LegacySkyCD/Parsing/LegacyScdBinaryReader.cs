@@ -22,14 +22,14 @@ internal static class LegacyScdBinaryReader
     public static LegacyScdCatalog Read(Stream source, CancellationToken cancellationToken)
     {
         if (source.Length < RecordsOffset)
-            throw new InvalidLegacyScdBinaryException("truncated header");
+            throw new LegacyScdTruncatedHeaderException();
 
         using var reader = new BinaryReader(source, Ansi, leaveOpen: true);
         source.Position = CountOffset;
         var count = reader.ReadDouble();
         if (!double.IsFinite(count) || count < 0 || count > int.MaxValue || count != Math.Truncate(count) ||
             count > (source.Length - RecordsOffset) / 6)
-            throw new InvalidLegacyScdBinaryException("invalid node count");
+            throw new LegacyScdInvalidNodeCountException();
 
         source.Position = RecordsOffset;
         var nodes = new Dictionary<string, LegacyScdBinaryNode>(StringComparer.Ordinal);
@@ -39,8 +39,10 @@ internal static class LegacyScdBinaryReader
             var parent = ReadString(reader);
             var key = ReadString(reader);
             var text = ReadString(reader);
-            if (key.Length == 0 || text.Length == 0 || !nodes.TryAdd(key, new LegacyScdBinaryNode(parent, key, text)))
-                throw new InvalidLegacyScdBinaryException("empty or duplicate node");
+            if (key.Length == 0 || text.Length == 0)
+                throw new LegacyScdEmptyNodeException();
+            if (!nodes.TryAdd(key, new LegacyScdBinaryNode(parent, key, text)))
+                throw new LegacyScdDuplicateNodeException(key);
         }
 
         var catalog = new LegacyScdCatalog();
@@ -60,12 +62,12 @@ internal static class LegacyScdBinaryReader
     private static string ReadString(BinaryReader reader)
     {
         if (reader.BaseStream.Length - reader.BaseStream.Position < 2)
-            throw new InvalidLegacyScdBinaryException("truncated string length");
+            throw new LegacyScdTruncatedStringLengthException();
         var length = reader.ReadUInt16();
         if (length > reader.BaseStream.Length - reader.BaseStream.Position)
-            throw new InvalidLegacyScdBinaryException("truncated string");
+            throw new LegacyScdTruncatedStringException();
         var value = Ansi.GetString(reader.ReadBytes(length));
-        if (value.Contains('\0')) throw new InvalidLegacyScdBinaryException("null character in node");
+        if (value.Contains('\0')) throw new LegacyScdNullInNodeException();
         return value;
     }
 

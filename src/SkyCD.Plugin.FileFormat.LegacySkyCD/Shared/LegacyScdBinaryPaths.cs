@@ -75,8 +75,10 @@ internal static class LegacyScdBinaryPaths
             var current = key;
             while (current.Length > 0 && !paths.ContainsKey(current))
             {
-                if (!visiting.Add(current) || !nodes.TryGetValue(current, out var ancestor))
-                    throw new InvalidLegacyScdBinaryException("missing or cyclic parent");
+                if (!visiting.Add(current))
+                    throw new LegacyScdParentCycleException(current);
+                if (!nodes.TryGetValue(current, out var ancestor))
+                    throw new LegacyScdMissingParentException(current);
                 chain.Push(current);
                 current = ancestor.Parent;
             }

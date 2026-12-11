@@ -50,7 +50,7 @@ internal static class LegacyScdBinaryWriter
         var bytes = Ansi.GetBytes(value);
         if (bytes.Length > length)
         {
-            throw new InvalidLegacyScdBinaryException($"fixed field exceeds its {length}-byte VB6 limit");
+            throw new LegacyScdFixedFieldLimitException(length);
         }
 
         writer.Write(bytes);
@@ -62,7 +62,7 @@ internal static class LegacyScdBinaryWriter
         var bytes = Ansi.GetBytes(value);
         if (bytes.Length > ushort.MaxValue)
         {
-            throw new InvalidLegacyScdBinaryException("node field exceeds the VB6 string limit");
+            throw new LegacyScdNodeFieldLimitException();
         }
 
         writer.Write((ushort)bytes.Length);
