@@ -62,7 +62,7 @@ internal static class LegacyScdBinaryWriter
         var bytes = Ansi.GetBytes(value);
         if (bytes.Length > ushort.MaxValue)
         {
-            throw new LegacyScdNodeFieldLimitException();
+            throw new LegacyScdNodeFieldLimitException(ushort.MaxValue);
         }
 
         writer.Write((ushort)bytes.Length);

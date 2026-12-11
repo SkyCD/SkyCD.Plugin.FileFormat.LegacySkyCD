@@ -6,4 +6,5 @@ exceptions:
           exceptions:
             invalid_legacy_scd_binary_exception: "Senasis dvejetainis SCD katalogas netinkamas."
             legacy_comment_path_exception: "Senajame tekstiniame kataloge negalima išsaugoti įrašo kelio, kuris būtų perskaitytas kaip komentaras. Pervadinkite įrašą arba pasirinkite kitą formatą."
+            legacy_scd_node_field_limit_exception: "Senojo dvejetainio SCD katalogo įrašas viršija {0} baitų lauko ribą. Sutrumpinkite įrašo pavadinimą arba pasirinkite kitą formatą."
             legacy_null_path_exception: "Šiame kataloge negalima išsaugoti įrašo kelio, kuriame yra NUL simbolis. Pervadinkite įrašą arba pasirinkite kitą formatą."
