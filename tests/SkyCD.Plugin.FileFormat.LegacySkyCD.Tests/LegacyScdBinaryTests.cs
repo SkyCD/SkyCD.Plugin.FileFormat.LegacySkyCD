@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using SkyCD.SDK.Capabilities.FileFormats;
+using SkyCD.SDK.Localization;
 using SkyCD.Plugin.FileFormat.LegacySkyCD;
 using Xunit;
 using SkyCD.SDK.Capabilities.Catalog;
@@ -30,6 +31,20 @@ public sealed class LegacyScdBinaryTests
         Assert.Equal("Readme.txt", entry.Path);
         Assert.Equal(sizeBytes, entry.Size);
         Assert.Equal(CatalogRecordKind.File, entry.Kind);
+    }
+
+    [Fact]
+    public async Task BinaryWriteAsync_ExposesTheNodeFieldByteLimitOnFailure()
+    {
+        CatalogRecord[] rows = [PathRecord(new string('a', ushort.MaxValue + 1), 0)];
+        using var files = new LegacyScdTestFiles();
+
+        var exception = await Assert.ThrowsAnyAsync<IOException>(() =>
+            new LegacyScdBinaryPlugin().WriteAsync(files.Output, rows.ToAsyncEnumerable()));
+
+        Assert.Equal("legacy_scd_node_field_limit_exception", ExceptionTranslationKey.FromType(exception.GetType()).Split('.')[^1]);
+        Assert.Equal((int)ushort.MaxValue,
+            Assert.IsType<int>(Assert.Single(ExceptionTranslationKey.GetArguments(exception))));
     }
 
     [Fact]
