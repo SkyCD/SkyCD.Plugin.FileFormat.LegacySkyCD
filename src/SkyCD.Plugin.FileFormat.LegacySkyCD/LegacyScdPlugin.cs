@@ -79,7 +79,7 @@ public sealed class LegacyScdPlugin : IFileReader, IFileWriter
 
             if (line.Contains('\0'))
             {
-                throw new InvalidLegacyScdBinaryException("unrecognized binary header");
+                throw new LegacyScdUnrecognizedHeaderException();
             }
 
             var parsed = LegacyCatalogLine.ParseTextRecord(line.Trim());
