@@ -26,7 +26,7 @@ internal static class LegacyRowPaths
         }
 
         var catalog = new LegacyScdCatalog();
-        foreach (var entry in Build(rows, textFormat: textFormat))
+        foreach (var entry in Build(rows, omitCatalogLibraryRoot: true, textFormat: textFormat))
         {
             catalog.Entries.Add(new LegacyScdEntry
             {
@@ -54,12 +54,13 @@ internal static class LegacyRowPaths
 
         var paths = new Dictionary<CatalogRecord, (string Path, bool HasBlankAncestor)>(ReferenceEqualityComparer.Instance);
         CatalogRecord? wrapper = null;
-        if (omitCatalogLibraryRoot && byId.TryGetValue("library", out var library) &&
-            IsCatalogLibraryRoot(library.Id, library.ParentId, library.Name, library.Kind.ToString()))
+        if (omitCatalogLibraryRoot)
         {
-            // The desktop importer recreates this root when opening any path-based catalog.
-            wrapper = library;
-            paths[wrapper] = (string.Empty, false);
+            wrapper = list.FirstOrDefault(IsSyntheticRoot);
+            if (wrapper is not null)
+            {
+                paths[wrapper] = (string.Empty, false);
+            }
         }
 
         (string Path, bool HasBlankAncestor) Resolve(CatalogRecord row)
@@ -173,9 +174,8 @@ internal static class LegacyRowPaths
     private static bool IsHttpsPath(string path) =>
         System.Uri.TryCreate(path.Trim(), System.UriKind.Absolute, out var uri) && uri.Scheme == System.Uri.UriSchemeHttps;
 
-    internal static bool IsCatalogLibraryRoot(string id, string? parentId, string name, string kind) =>
-        id == "library" && string.IsNullOrEmpty(parentId) && name == "Library" &&
-        kind.Equals("folder", System.StringComparison.OrdinalIgnoreCase);
+    internal static bool IsSyntheticRoot(CatalogRecord record) =>
+        record.Kind == CatalogRecordKind.Folder && record.ParentId is null && record.Id.Length > 0;
 
     internal static bool IsDirectoryKind(string kind) =>
         kind.Equals("Folder", System.StringComparison.OrdinalIgnoreCase) ||

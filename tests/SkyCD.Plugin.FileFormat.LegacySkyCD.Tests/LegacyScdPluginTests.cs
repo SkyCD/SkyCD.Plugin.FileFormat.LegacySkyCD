@@ -164,20 +164,34 @@ public class LegacyScdPluginTests
     }
 
     [Fact]
+    public async Task WriteAsync_OmitsNullParentRootRegardlessOfItsName()
+    {
+        CatalogRecord[] rows =
+        [
+            new("root", "My renamed root", CatalogRecordKind.Folder),
+            new("folder", "Actual folder", CatalogRecordKind.Folder) { ParentId = "root" },
+            new("file", "Readme.txt", CatalogRecordKind.File) { ParentId = "folder", Size = 12 }
+        ];
+        using var files = new LegacyScdTestFiles();
+        await new LegacyScdPlugin().WriteAsync(files.Output, rows.ToAsyncEnumerable());
+        var result = await ReadRecordsAsync(files.Output);
+        Assert.Equal(@"Actual folder\Readme.txt", Assert.Single(result, item => item.Kind == CatalogRecordKind.File).Path);
+    }
+    [Fact]
     public async Task WriteAsync_RoundTripsDeepChildFirstRows()
     {
         const int depth = 68;
         var rows = Enumerable.Range(0, depth).Reverse().Select(index => new CatalogRecord(
             $"id-{index}", $"level-{index}", index == depth - 1 ? CatalogRecordKind.File : CatalogRecordKind.Folder)
         {
-            ParentId = index == 0 ? null : $"id-{index - 1}",
+            ParentId = index == 0 ? "synthetic-root" : $"id-{index - 1}",
             Size = index == depth - 1 ? 10 : 0
         }).ToArray();
 
         var plugin = new LegacyScdPlugin();
         using var files = new LegacyScdTestFiles();
         var target = files.Output;
-        await plugin.WriteAsync(target, rows.ToAsyncEnumerable());
+        await plugin.WriteAsync(target, rows.Append(new CatalogRecord("synthetic-root", "Library", CatalogRecordKind.Folder)).ToAsyncEnumerable());
 
         var catalog = await ReadRecordsAsync(target);
         var leaf = Assert.Single(catalog, entry => entry.Kind == CatalogRecordKind.File);

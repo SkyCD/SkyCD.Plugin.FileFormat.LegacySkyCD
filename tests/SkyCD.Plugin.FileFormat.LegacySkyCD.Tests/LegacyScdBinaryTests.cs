@@ -37,7 +37,8 @@ public sealed class LegacyScdBinaryTests
     {
         CatalogRecord[] rows =
         [
-            new("1", "Archive", CatalogRecordKind.Folder),
+            new("root", "Library", CatalogRecordKind.Folder),
+            new("1", "Archive", CatalogRecordKind.Folder) { ParentId = "root" },
             new("2", " Cue Sheet.txt", CatalogRecordKind.File) { ParentId = "1", Size = 128 },
             new("3", "Cue Sheet.txt", CatalogRecordKind.File) { ParentId = "1", Size = 1024 }
         ];
