@@ -57,42 +57,39 @@ public sealed class LegacyScdPlugin : IFileReader, IFileWriter
         var signature = new byte[(int)Math.Min(source.Length, 12)];
         await source.ReadExactlyAsync(signature, cancellationToken);
         source.Position = 0;
+        var paths = new List<LegacyCatalogLineEntry>();
         if (Encoding.ASCII.GetString(signature).Equals("# SkyCD File", StringComparison.OrdinalIgnoreCase))
         {
             foreach (var entry in LegacyScdBinaryReader.Read(source, cancellationToken).Entries)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                yield return ToRecord(entry.Path, entry.SizeBytes, entry.IsDirectory);
+                paths.Add(new LegacyCatalogLineEntry(entry.Path, entry.SizeBytes, entry.IsDirectory));
             }
-
-            yield break;
         }
-
-        using var reader = new StreamReader(source, Encoding.UTF8, leaveOpen: true);
-        while (await reader.ReadLineAsync(cancellationToken) is { } line)
+        else
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (LegacyCatalogLine.IsIgnored(line))
+            using var reader = new StreamReader(source, Encoding.UTF8, leaveOpen: true);
+            while (await reader.ReadLineAsync(cancellationToken) is { } line)
             {
-                continue;
-            }
+                cancellationToken.ThrowIfCancellationRequested();
+                if (LegacyCatalogLine.IsIgnored(line))
+                {
+                    continue;
+                }
 
-            if (line.Contains('\0'))
-            {
-                throw new LegacyScdUnrecognizedHeaderException();
-            }
+                if (line.Contains('\0'))
+                {
+                    throw new LegacyScdUnrecognizedHeaderException();
+                }
 
-            var parsed = LegacyCatalogLine.ParseTextRecord(line.Trim());
-            yield return ToRecord(parsed.Path, parsed.SizeBytes, parsed.IsDirectory);
+                paths.Add(LegacyCatalogLine.ParseTextRecord(line.Trim()));
+            }
+        }
+        foreach (var record in LegacyPathTreeBuilder.Build(paths, cancellationToken))
+        {
+            yield return record;
         }
     }
-
-    private static CatalogRecord ToRecord(string path, long? sizeBytes, bool isDirectory) =>
-        new(string.Empty, string.Empty, isDirectory ? CatalogRecordKind.Folder : CatalogRecordKind.File)
-        {
-            Path = path,
-            Size = sizeBytes.GetValueOrDefault()
-        };
 
     public async Task<long> WriteAsync(string destinationPath, IAsyncEnumerable<CatalogRecord> records,
         IReadOnlyDictionary<string, object?>? metadata = null, CancellationToken cancellationToken = default)

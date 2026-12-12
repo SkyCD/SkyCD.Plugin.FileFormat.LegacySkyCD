@@ -79,22 +79,15 @@ public sealed class LegacyScdBinaryTests
         await new LegacyScdBinaryPlugin().WriteAsync(stream, catalog.ToAsyncEnumerable());
 
         var entries = await ReadRecordsAsync(stream);
-        Assert.Collection(entries,
-            root => AssertFolder(root, "[12 Bytes] Root"),
-            archive => AssertFolder(archive, @"[12 Bytes] Root\[42 Bytes] Archive"),
-            file =>
-            {
-                Assert.Equal(@"[12 Bytes] Root\[42 Bytes] Archive\notes.txt", file.Path);
-                Assert.Equal(101L, file.Size);
-                Assert.Equal(CatalogRecordKind.File, file.Kind);
-            },
-            empty => AssertFolder(empty, @"[12 Bytes] Root\Empty"));
-
-        static void AssertFolder(CatalogRecord entry, string path)
-        {
-            Assert.Equal(path, entry.Path);
-            Assert.Equal(CatalogRecordKind.Folder, entry.Kind);
-        }
+        var root = Assert.Single(entries, entry => entry.Path == "[12 Bytes] Root");
+        var archive = Assert.Single(entries, entry => entry.Path == @"[12 Bytes] Root\[42 Bytes] Archive");
+        var file = Assert.Single(entries, entry => entry.Path == @"[12 Bytes] Root\[42 Bytes] Archive\notes.txt");
+        var empty = Assert.Single(entries, entry => entry.Path == @"[12 Bytes] Root\Empty");
+        Assert.Null(root.ParentId);
+        Assert.Equal(root.Id, archive.ParentId);
+        Assert.Equal(archive.Id, file.ParentId);
+        Assert.Equal(root.Id, empty.ParentId);
+        Assert.Equal(101L, file.Size);
     }
 
     [Fact]
@@ -157,15 +150,18 @@ public sealed class LegacyScdBinaryTests
         var source = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Scd", name);
         var entries = await ReadRecordsAsync(source);
         Assert.Equal(4, entries.Count);
-        Assert.Equal("[Disk]", entries[0].Path);
-        Assert.Equal(CatalogRecordKind.Folder, entries[0].Kind);
-        Assert.Equal(@"[Disk]\Folder [2023]", entries[1].Path);
-        Assert.Equal(CatalogRecordKind.Folder, entries[1].Kind);
-        Assert.Equal(@"[Disk]\Folder [2023]\Readme.txt", entries[2].Path);
-        Assert.Equal(1536L, entries[2].Size);
-        Assert.Equal(CatalogRecordKind.File, entries[2].Kind);
-        Assert.Equal(@"[Disk]\Empty", entries[3].Path);
-        Assert.Equal(CatalogRecordKind.Folder, entries[3].Kind);
+        var disk = Assert.Single(entries, entry => entry.Path == "[Disk]");
+        var folder = Assert.Single(entries, entry => entry.Path == @"[Disk]\Folder [2023]");
+        var file = Assert.Single(entries, entry => entry.Path == @"[Disk]\Folder [2023]\Readme.txt");
+        var empty = Assert.Single(entries, entry => entry.Path == @"[Disk]\Empty");
+        Assert.Equal(CatalogRecordKind.Media, disk.Kind);
+        Assert.Null(disk.ParentId);
+        Assert.Equal(disk.Id, folder.ParentId);
+        Assert.Equal(folder.Id, file.ParentId);
+        Assert.Equal(disk.Id, empty.ParentId);
+        Assert.Equal(1536L, file.Size);
+        Assert.Equal(CatalogRecordKind.File, file.Kind);
+        Assert.Equal(CatalogRecordKind.Folder, empty.Kind);
     }
 
     [Theory]
