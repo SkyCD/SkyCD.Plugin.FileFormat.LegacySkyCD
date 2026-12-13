@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Collections.ObjectModel;
 using System.Text;
@@ -10,9 +9,9 @@ using System.Threading.Tasks;
 using SkyCD.SDK.Capabilities.FileFormats;
 using SkyCD.SDK.Localization;
 using SkyCD.SDK.Capabilities.Catalog;
-using SkyCD.Plugin.FileFormat.LegacySkyCD.Exceptions;
 using SkyCD.Plugin.FileFormat.LegacySkyCD.Export;
 using SkyCD.Plugin.FileFormat.LegacySkyCD.Parsing;
+using SkyCD.Plugin.FileFormat.LegacySkyCD.Services;
 
 namespace SkyCD.Plugin.FileFormat.LegacySkyCD;
 
@@ -36,15 +35,9 @@ public sealed class LegacyScdPlugin : IFileReader, IFileWriter
     /// <summary>Version of the desktop final-row size projection supported by this writer.</summary>
     public int LegacyFinalSizeProjectionVersion => 1;
 
-    public async Task<IReadOnlyList<FileFormatDataLossItem>> AssessDataLossAsync(string fileName,
-        IAsyncEnumerable<CatalogRecord> records,
-        CancellationToken cancellationToken = default)
-    {
-        var request = await LegacyTextDataLoss.BuildRequestAsync(SupportedFormat.FormatId, fileName, records,
-            cancellationToken);
-        var assessment = LegacyTextDataLoss.Assess(request, textFormat: true);
-        return assessment.Items;
-    }
+    public Task<IReadOnlyList<FileFormatDataLossItem>> AssessDataLossAsync(string fileName,
+        IAsyncEnumerable<CatalogRecord> records, CancellationToken cancellationToken = default) =>
+        LegacyTextCatalogService.AssessTextDataLossAsync(SupportedFormat.FormatId, fileName, records, cancellationToken);
 
     public FileReadResult ReadAsync(string sourcePath, CancellationToken cancellationToken = default) =>
         new(ReadRecordsAsync(sourcePath, cancellationToken), ReadOnlyDictionary<string, object?>.Empty);
@@ -68,22 +61,7 @@ public sealed class LegacyScdPlugin : IFileReader, IFileWriter
         }
         else
         {
-            using var reader = new StreamReader(source, Encoding.UTF8, leaveOpen: true);
-            while (await reader.ReadLineAsync(cancellationToken) is { } line)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (LegacyCatalogLine.IsIgnored(line))
-                {
-                    continue;
-                }
-
-                if (line.Contains('\0'))
-                {
-                    throw new LegacyScdUnrecognizedHeaderException();
-                }
-
-                paths.Add(LegacyCatalogLine.ParseTextRecord(line.Trim()));
-            }
+            paths = await LegacyTextCatalogService.ReadEntriesAsync(source, rejectNullCharacters: true, cancellationToken);
         }
         foreach (var record in LegacyPathTreeBuilder.Build(paths, cancellationToken))
         {
@@ -95,9 +73,8 @@ public sealed class LegacyScdPlugin : IFileReader, IFileWriter
         IReadOnlyDictionary<string, object?>? metadata = null, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var catalog = await LegacyRowPaths.BuildCatalogAsync(records, textFormat: true, cancellationToken);
-        var entries = catalog.Entries.Select(entry => (entry.Path, entry.SizeBytes)).ToArray();
-        LegacyCatalogLine.ValidateForWrite(entries, cancellationToken, rejectNullCharacters: true);
+        var entries = await LegacyTextCatalogService.PrepareWriteAsync(records, rejectNullCharacters: true,
+            cancellationToken);
 
         await using var destination = new FileStream(destinationPath, FileMode.CreateNew, FileAccess.Write,
             FileShare.None, bufferSize: 4096, useAsync: true);
