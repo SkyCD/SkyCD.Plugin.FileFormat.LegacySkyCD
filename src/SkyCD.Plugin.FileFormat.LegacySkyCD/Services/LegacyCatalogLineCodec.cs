@@ -1,22 +1,16 @@
-using System;
 using System.Collections.Generic;
 using System.Threading;
 using SkyCD.Plugin.FileFormat.LegacySkyCD.Parsing;
-using SkyCD.SDK.Capabilities;
-using SkyCD.SDK.Capabilities.Provisioning;
+using SkyCD.SDK.Attributes;
 
-namespace SkyCD.Plugin.FileFormat.LegacySkyCD;
+namespace SkyCD.Plugin.FileFormat.LegacySkyCD.Services;
 
 /// <summary>Exposes the legacy text line grammar to dependent plugins.</summary>
-[NamedService(ParseService, nameof(ParseTextLine), typeof(Func<string, ValueTuple<string, long?, bool>?>))]
-[NamedService(ValidateService, nameof(ValidateForWrite),
-    typeof(Action<IEnumerable<ValueTuple<string, long?>>, CancellationToken>))]
-[NamedService(FormatService, nameof(Format), typeof(Func<string, long?, string>))]
-public sealed class LegacyCatalogLineCodec : IPluginCapability
+[NamedService(ServiceKey)]
+public sealed class LegacyCatalogLineCodec
 {
-    public const string ParseService = "legacy-catalog-line.parse";
-    public const string ValidateService = "legacy-catalog-line.validate";
-    public const string FormatService = "legacy-catalog-line.format";
+    /// <summary>The key used by required-plugin consumers to resolve this codec.</summary>
+    public const string ServiceKey = "legacy-catalog-line";
 
     public (string Path, long? SizeBytes, bool IsDirectory)? ParseTextLine(string line)
     {
