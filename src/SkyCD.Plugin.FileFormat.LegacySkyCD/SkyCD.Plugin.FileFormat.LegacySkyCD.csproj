@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <ItemGroup>
+        <PackageReference Include="Humanizer.Core" Version="3.0.10" />
         <PackageReference Include="SkyCD.Text.Encodings" Version="1.0.0" />
     </ItemGroup>
     <ItemGroup>
