@@ -79,10 +79,13 @@ public sealed class LegacyScdBinaryTests
         await new LegacyScdBinaryPlugin().WriteAsync(stream, catalog.ToAsyncEnumerable());
 
         var entries = await ReadRecordsAsync(stream);
+        Assert.Equal(4, entries.Count);
         var root = Assert.Single(entries, entry => entry.Path == "[12 Bytes] Root");
         var archive = Assert.Single(entries, entry => entry.Path == @"[12 Bytes] Root\[42 Bytes] Archive");
         var file = Assert.Single(entries, entry => entry.Path == @"[12 Bytes] Root\[42 Bytes] Archive\notes.txt");
         var empty = Assert.Single(entries, entry => entry.Path == @"[12 Bytes] Root\Empty");
+        Assert.All(new[] { root, archive, empty }, entry => Assert.Equal(CatalogRecordKind.Folder, entry.Kind));
+        Assert.Equal(CatalogRecordKind.File, file.Kind);
         Assert.Null(root.ParentId);
         Assert.Equal(root.Id, archive.ParentId);
         Assert.Equal(archive.Id, file.ParentId);
@@ -156,6 +159,7 @@ public sealed class LegacyScdBinaryTests
         var empty = Assert.Single(entries, entry => entry.Path == @"[Disk]\Empty");
         Assert.Equal(CatalogRecordKind.Media, disk.Kind);
         Assert.Null(disk.ParentId);
+        Assert.Equal(CatalogRecordKind.Folder, folder.Kind);
         Assert.Equal(disk.Id, folder.ParentId);
         Assert.Equal(folder.Id, file.ParentId);
         Assert.Equal(disk.Id, empty.ParentId);
