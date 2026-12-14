@@ -79,10 +79,13 @@ public sealed class LegacyScdBinaryTests
         await new LegacyScdBinaryPlugin().WriteAsync(stream, catalog.ToAsyncEnumerable());
 
         var entries = await ReadRecordsAsync(stream);
+        Assert.Equal(4, entries.Count);
         var root = Assert.Single(entries, entry => entry.Path == "[12 Bytes] Root");
         var archive = Assert.Single(entries, entry => entry.Path == @"[12 Bytes] Root\[42 Bytes] Archive");
         var file = Assert.Single(entries, entry => entry.Path == @"[12 Bytes] Root\[42 Bytes] Archive\notes.txt");
         var empty = Assert.Single(entries, entry => entry.Path == @"[12 Bytes] Root\Empty");
+        Assert.All(new[] { root, archive, empty }, entry => Assert.Equal(CatalogRecordKind.Folder, entry.Kind));
+        Assert.Equal(CatalogRecordKind.File, file.Kind);
         Assert.Null(root.ParentId);
         Assert.Equal(root.Id, archive.ParentId);
         Assert.Equal(archive.Id, file.ParentId);
@@ -111,6 +114,36 @@ public sealed class LegacyScdBinaryTests
         Assert.Equal(("n0000001", "n0000002", "Folder"), nodes[1]);
         Assert.Equal(("n0000002", "n0000003", "[1.5        KB   ] Readme.txt"), nodes[2]);
         Assert.Equal(("n0000001", "n0000004", "Empty"), nodes[3]);
+    }
+
+    [Fact]
+    public async Task Windows1252NameWarningMatchesNamesWrittenToTheFile()
+    {
+        CatalogRecord[] records =
+        [
+            new("lt", "Čia.txt", CatalogRecordKind.File) { Size = 24 },
+            new("emoji", "Music 🎵.txt", CatalogRecordKind.File) { Size = 24 },
+            new("ansi", "Résumé €.txt", CatalogRecordKind.File) { Size = 24 }
+        ];
+        using var files = new LegacyScdTestFiles();
+        var plugin = new LegacyScdBinaryPlugin();
+
+        var losses = await plugin.AssessDataLossAsync(files.Output, records.ToAsyncEnumerable());
+        var names = Assert.Single(losses, item => item.Name == FileFormatDataLossFields.Windows1252Names);
+        Assert.Equal(FileFormatDataLossCategories.Entries, names.Category);
+        Assert.Equal(2, names.AffectedCount);
+        var samplePrefix = records[0].Name + " → ";
+        Assert.StartsWith(samplePrefix, names.Sample);
+
+        await plugin.WriteAsync(files.Output, records.ToAsyncEnumerable());
+        var paths = (await ReadRecordsAsync(files.Output)).Select(record => record.Path).ToArray();
+        Assert.Equal(3, paths.Length);
+        Assert.DoesNotContain(records[0].Name, paths);
+        Assert.DoesNotContain(records[1].Name, paths);
+        Assert.Contains(records[2].Name, paths);
+        Assert.Contains(names.Sample![samplePrefix.Length..], paths);
+        var textLosses = await new LegacyScdPlugin().AssessDataLossAsync(files.Output, records.ToAsyncEnumerable());
+        Assert.DoesNotContain(textLosses, item => item.Name == FileFormatDataLossFields.Windows1252Names);
     }
 
     [Fact]
@@ -156,6 +189,7 @@ public sealed class LegacyScdBinaryTests
         var empty = Assert.Single(entries, entry => entry.Path == @"[Disk]\Empty");
         Assert.Equal(CatalogRecordKind.Media, disk.Kind);
         Assert.Null(disk.ParentId);
+        Assert.Equal(CatalogRecordKind.Folder, folder.Kind);
         Assert.Equal(disk.Id, folder.ParentId);
         Assert.Equal(folder.Id, file.ParentId);
         Assert.Equal(disk.Id, empty.ParentId);
