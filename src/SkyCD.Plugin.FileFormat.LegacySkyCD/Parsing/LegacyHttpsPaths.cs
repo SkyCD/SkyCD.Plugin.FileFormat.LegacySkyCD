@@ -1,6 +1,7 @@
 using System;
+using SkyCD.Plugin.FileFormat.LegacySkyCD.Exceptions;
 
-namespace SkyCD.FileFormats;
+namespace SkyCD.Plugin.FileFormat.LegacySkyCD.Parsing;
 
 internal static class LegacyHttpsPaths
 {

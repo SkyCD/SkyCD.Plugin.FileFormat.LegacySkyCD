@@ -3,9 +3,8 @@ using System.Collections.Generic;
 using System.Threading;
 using SkyCD.Plugin.FileFormat.LegacySkyCD.Exceptions;
 using SkyCD.Plugin.FileFormat.LegacySkyCD.Models;
-using SkyCD.Plugin.FileFormat.LegacySkyCD.Parsing;
 
-namespace SkyCD.FileFormats;
+namespace SkyCD.Plugin.FileFormat.LegacySkyCD.Parsing;
 
 internal sealed record LegacyScdBinaryNode(string Parent, string Key, string Text, bool GeneratedSizePrefix = false);
 
