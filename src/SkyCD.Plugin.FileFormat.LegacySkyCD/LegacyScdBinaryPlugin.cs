@@ -9,6 +9,7 @@ using SkyCD.Text.Encodings;
 using SkyCD.SDK.Capabilities.FileFormats;
 using SkyCD.Plugin.FileFormat.LegacySkyCD.Export;
 using SkyCD.Plugin.FileFormat.LegacySkyCD.Parsing;
+using SkyCD.Plugin.FileFormat.LegacySkyCD.Services;
 
 namespace SkyCD.Plugin.FileFormat.LegacySkyCD;
 
@@ -62,6 +63,7 @@ public sealed class LegacyScdBinaryPlugin : IFileWriter
                 FileFormatDataLossFields.Windows1252Names, affected, sample));
         }
 
+        LegacyTextCatalogService.AddPathLosses(items, source, SupportedFormat.FormatId, cancellationToken);
         return items;
     }
 
