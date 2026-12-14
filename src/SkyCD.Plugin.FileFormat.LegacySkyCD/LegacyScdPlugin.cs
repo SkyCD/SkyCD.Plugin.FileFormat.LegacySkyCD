@@ -32,6 +32,9 @@ public sealed class LegacyScdPlugin : IFileReader, IFileWriter
             CanRead: true,
             CanWrite: true);
 
+    /// <summary>Version of the desktop final-row size projection supported by this writer.</summary>
+    public int LegacyFinalSizeProjectionVersion => 1;
+
     public Task<IReadOnlyList<FileFormatDataLossItem>> AssessDataLossAsync(string fileName,
         IAsyncEnumerable<CatalogRecord> records, CancellationToken cancellationToken = default) =>
         LegacyTextCatalogService.AssessTextDataLossAsync(SupportedFormat.FormatId, fileName, records, cancellationToken);
