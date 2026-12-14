@@ -15,6 +15,28 @@ namespace SkyCD.LegacyFormats.Tests;
 
 public class LegacyScdPluginTests
 {
+    [Theory]
+    [InlineData("legacy-scd")]
+    [InlineData("legacy-scd-binary")]
+    public async Task ScdRejectsANulInALaterEntryBeforeWritingAnyBytes(string formatId)
+    {
+        IFileWriter plugin = formatId == "legacy-scd" ? new LegacyScdPlugin() : new LegacyScdBinaryPlugin();
+        using var files = new LegacyScdTestFiles();
+        CatalogRecord[] records =
+        [
+            new("valid", "valid.txt", CatalogRecordKind.File) { Size = 4 },
+            new("invalid", "bad\0name.txt", CatalogRecordKind.File) { Size = 4 }
+        ];
+
+        var exception = await Assert.ThrowsAnyAsync<IOException>(() => plugin.WriteAsync(files.Output, records.ToAsyncEnumerable()));
+
+        Assert.Contains("NUL character", exception.Message);
+        if (File.Exists(files.Output))
+        {
+            Assert.Equal(0, new FileInfo(files.Output).Length);
+        }
+    }
+
     [Fact]
     public async Task ReadAsync_ProducesIndependentRootsAndParentLinks()
     {
