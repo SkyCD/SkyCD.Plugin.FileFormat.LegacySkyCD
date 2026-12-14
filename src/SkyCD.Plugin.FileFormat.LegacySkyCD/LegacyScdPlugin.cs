@@ -32,17 +32,6 @@ public sealed class LegacyScdPlugin : IFileReader, IFileWriter
             CanRead: true,
             CanWrite: true);
 
-    public async Task<FileFormatSizeProjection?> ProjectSizeAsync(string fileName,
-        IAsyncEnumerable<CatalogRecord> records, IReadOnlyDictionary<string, object?>? metadata = null,
-        CancellationToken cancellationToken = default)
-    {
-        var entries = await LegacyTextCatalogService.PrepareWriteAsync(records, rejectNullCharacters: true,
-            cancellationToken);
-        using var output = new CountingWriteStream();
-        await LegacyCatalogWriter.WriteAllAsync(output, entries, cancellationToken);
-        return new FileFormatSizeProjection(output.Length, IsExact: true);
-    }
-
     public Task<IReadOnlyList<FileFormatDataLossItem>> AssessDataLossAsync(string fileName,
         IAsyncEnumerable<CatalogRecord> records, CancellationToken cancellationToken = default) =>
         LegacyTextCatalogService.AssessTextDataLossAsync(SupportedFormat.FormatId, fileName, records, cancellationToken);

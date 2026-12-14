@@ -24,16 +24,6 @@ public sealed class LegacyScdBinaryPlugin : IFileWriter
             CanRead: false,
             CanWrite: true);
 
-    public async Task<FileFormatSizeProjection?> ProjectSizeAsync(string fileName,
-        IAsyncEnumerable<CatalogRecord> records, IReadOnlyDictionary<string, object?>? metadata = null,
-        CancellationToken cancellationToken = default)
-    {
-        var catalog = await LegacyRowPaths.BuildCatalogAsync(records, textFormat: false, cancellationToken);
-        using var output = new CountingWriteStream();
-        LegacyScdBinaryWriter.Write(output, catalog, cancellationToken);
-        return new FileFormatSizeProjection(output.Length, IsExact: true);
-    }
-
     public async Task<IReadOnlyList<FileFormatDataLossItem>> AssessDataLossAsync(string fileName,
         IAsyncEnumerable<CatalogRecord> records,
         CancellationToken cancellationToken = default)
