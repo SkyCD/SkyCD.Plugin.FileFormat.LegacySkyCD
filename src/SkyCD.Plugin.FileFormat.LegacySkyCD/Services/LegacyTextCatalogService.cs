@@ -78,7 +78,10 @@ public sealed class LegacyTextCatalogService
     internal static async Task<IReadOnlyList<FileFormatDataLossItem>> AssessTextDataLossAsync(string formatId,
         string fileName, IAsyncEnumerable<CatalogRecord> records, CancellationToken cancellationToken)
     {
-        var request = await LegacyTextDataLoss.BuildRequestAsync(formatId, fileName, records, cancellationToken);
-        return LegacyTextDataLoss.Assess(request, textFormat: true).Items;
+        var source = await records.ToArrayAsync(cancellationToken);
+        var request = await LegacyTextDataLoss.BuildRequestAsync(formatId, fileName, source.ToAsyncEnumerable(), cancellationToken);
+        var items = LegacyTextDataLoss.Assess(request).Items.ToList();
+        LegacyTextDataLoss.AddWrittenLosses(items, source, formatId, textFormat: true, cancellationToken);
+        return items;
     }
 }

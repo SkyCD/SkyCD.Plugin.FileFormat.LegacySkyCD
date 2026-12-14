@@ -35,6 +35,7 @@ public sealed class LegacyScdBinaryPlugin : IFileWriter
         var request = await LegacyTextDataLoss.BuildRequestAsync(SupportedFormat.FormatId, fileName,
             source.ToAsyncEnumerable(), cancellationToken);
         var items = LegacyTextDataLoss.Assess(request, preservesMediaKind: true).Items.ToList();
+        LegacyTextDataLoss.AddWrittenLosses(items, source, SupportedFormat.FormatId, textFormat: false, cancellationToken);
         var lostMedia = LegacyRowPaths.Build(source)
             .Where(entry => source[entry.SourceIndex].Kind == CatalogRecordKind.Media && !IsMediaRootPath(entry.Path))
             .Select(entry => request.Entries[entry.SourceIndex])

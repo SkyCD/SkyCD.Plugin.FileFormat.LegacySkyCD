@@ -60,23 +60,13 @@ internal static class LegacyTextDataLoss
     }
 
     internal static FileFormatDataLossAssessment Assess(
-        FileFormatDataLossRequest request, bool preservesMediaKind = false,
-        bool textFormat = false)
+        FileFormatDataLossRequest request, bool preservesMediaKind = false)
     {
-        var httpsFolders = textFormat && request.Entries.Any(entry =>
-            entry.Kind.Equals("NetworkFolder", StringComparison.OrdinalIgnoreCase))
-            ? GetHttpsFolders(request.Entries)
-            : [];
-        bool WritesSize(FileFormatDataLossEntry entry) =>
-            !LegacyRowPaths.IsDirectoryKind(entry.Kind) || httpsFolders.Contains(entry.Id);
-
         var fieldLosses = FileFormatDataLossAssessmentBuilder.AssessEntries(request,
             FileFormatEntryFieldSupport.Kind | FileFormatEntryFieldSupport.Size);
         var items = fieldLosses.ToList();
         AddNameLoss(request, items);
         AddLoss(request, items, FileFormatDataLossFields.LegacyNetworkKinds, entry => LegacyRowPaths.IsNetworkKind(entry.Kind));
-        AddLoss(request, items, FileFormatDataLossFields.LegacyDirectorySizes,
-            entry => entry.Size > 0 && !WritesSize(entry));
         if (!preservesMediaKind)
         {
             var mediaEntries = request.Entries
@@ -86,59 +76,60 @@ internal static class LegacyTextDataLoss
                 request with { Entries = mediaEntries },
                 FileFormatEntryFieldSupport.All & ~FileFormatEntryFieldSupport.Kind));
         }
-        var affected = 0;
-        string? sample = null;
-        foreach (var entry in request.Entries)
-        {
-            if (entry.Size < 0 || !WritesSize(entry))
-            {
-                continue;
-            }
-
-            var size = LegacyScdSize.Format(entry.Size);
-            if (LegacyScdSize.TryParse(size, out var restoredBytes) && restoredBytes == entry.Size)
-            {
-                continue;
-            }
-
-            affected++;
-            sample ??= FormattableString.Invariant($"{entry.Name}: {entry.Size} bytes → {size.Trim()}");
-        }
-
-        if (affected > 0)
-        {
-            items.Add(new FileFormatDataLossItem(
-                FileFormatDataLossCategories.Entries, FileFormatDataLossFields.SizePrecision, affected, sample));
-        }
-
         return new FileFormatDataLossAssessment(items);
     }
 
-    private static HashSet<string> GetHttpsFolders(
-        IReadOnlyList<FileFormatDataLossEntry> entries)
+    internal static void AddWrittenLosses(List<FileFormatDataLossItem> items, IReadOnlyList<CatalogRecord> records,
+        string formatId, bool textFormat, CancellationToken cancellationToken)
     {
-        var rows = entries.Select(entry => new CatalogRecord(
-            entry.Id,
-            entry.Name,
-            Enum.TryParse<CatalogRecordKind>(entry.Kind, ignoreCase: true, out var kind)
-                ? kind
-                : CatalogRecordKind.File)
+        var projected = LegacyRowPaths.Build(records, textFormat);
+        var collisions = new LegacyPathCaseCollisions();
+        collisions.AddPart(projected, formatId, cancellationToken);
+        items.AddRange(collisions.CreateLossItems());
+        var sizeNames = new LegacySizeNameLoss();
+        sizeNames.AddPart(projected, formatId, cancellationToken);
+        if (sizeNames.CreateLossItem() is { } sizeLoss)
         {
-            ParentId = entry.ParentId,
-            Path = entry.Properties.GetValueOrDefault("Path"),
-            Size = entry.Size
-        });
-        try
-        {
-            return LegacyRowPaths.Build(rows, textFormat: true)
-                .Where(row => !row.IsDirectory && LegacyRowPaths.IsDirectoryKind(entries[row.SourceIndex].Kind))
-                .Select(row => entries[row.SourceIndex].Id)
-                .ToHashSet(StringComparer.Ordinal);
+            items.Add(sizeLoss);
         }
-        catch (System.IO.InvalidDataException)
+
+        var directorySizes = 0;
+        var precisionSizes = 0;
+        string? directorySample = null;
+        string? precisionSample = null;
+        foreach (var row in projected)
         {
-            // The writer already reports an invalid hierarchy.
-            return [];
+            cancellationToken.ThrowIfCancellationRequested();
+            var source = records[row.SourceIndex];
+            if (row.IsDirectory && source.Size > 0)
+            {
+                directorySizes++;
+                directorySample ??= source.Name;
+            }
+
+            if (row.SizeBytes is not >= 0)
+            {
+                continue;
+            }
+
+            var size = LegacyScdSize.Format(row.SizeBytes.Value);
+            if (!LegacyScdSize.TryParse(size, out var restoredBytes) || restoredBytes != source.Size)
+            {
+                precisionSizes++;
+                precisionSample ??= FormattableString.Invariant($"{source.Name}: {source.Size} bytes → {size.Trim()}");
+            }
+        }
+
+        if (directorySizes > 0)
+        {
+            items.Add(new FileFormatDataLossItem(FileFormatDataLossCategories.Entries,
+                FileFormatDataLossFields.LegacyDirectorySizes, directorySizes, directorySample));
+        }
+
+        if (precisionSizes > 0)
+        {
+            items.Add(new FileFormatDataLossItem(FileFormatDataLossCategories.Entries,
+                FileFormatDataLossFields.SizePrecision, precisionSizes, precisionSample));
         }
     }
 
