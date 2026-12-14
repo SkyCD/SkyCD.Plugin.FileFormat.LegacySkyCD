@@ -24,8 +24,15 @@ public sealed class LegacyScdBinaryPlugin : IFileWriter
             CanRead: false,
             CanWrite: true);
 
-    /// <summary>Version of the desktop final-row size projection supported by this writer.</summary>
-    public int LegacyFinalSizeProjectionVersion => 1;
+    public async Task<FileFormatSizeProjection?> ProjectSizeAsync(string fileName,
+        IAsyncEnumerable<CatalogRecord> records, IReadOnlyDictionary<string, object?>? metadata = null,
+        CancellationToken cancellationToken = default)
+    {
+        var catalog = await LegacyRowPaths.BuildCatalogAsync(records, textFormat: false, cancellationToken);
+        using var output = new CountingWriteStream();
+        LegacyScdBinaryWriter.Write(output, catalog, cancellationToken);
+        return new FileFormatSizeProjection(output.Length, IsExact: true);
+    }
 
     public async Task<IReadOnlyList<FileFormatDataLossItem>> AssessDataLossAsync(string fileName,
         IAsyncEnumerable<CatalogRecord> records,
@@ -35,6 +42,7 @@ public sealed class LegacyScdBinaryPlugin : IFileWriter
         var request = await LegacyTextDataLoss.BuildRequestAsync(SupportedFormat.FormatId, fileName,
             source.ToAsyncEnumerable(), cancellationToken);
         var items = LegacyTextDataLoss.Assess(request, preservesMediaKind: true).Items.ToList();
+        LegacyTextDataLoss.AddWrittenLosses(items, source, SupportedFormat.FormatId, textFormat: false, cancellationToken);
         var lostMedia = LegacyRowPaths.Build(source)
             .Where(entry => source[entry.SourceIndex].Kind == CatalogRecordKind.Media && !IsMediaRootPath(entry.Path))
             .Select(entry => request.Entries[entry.SourceIndex])

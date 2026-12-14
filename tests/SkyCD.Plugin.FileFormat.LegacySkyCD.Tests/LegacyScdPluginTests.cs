@@ -30,11 +30,41 @@ public class LegacyScdPluginTests
 
         var exception = await Assert.ThrowsAnyAsync<IOException>(() => plugin.WriteAsync(files.Output, records.ToAsyncEnumerable()));
 
+        var projectionError = await Assert.ThrowsAnyAsync<IOException>(() =>
+            plugin.ProjectSizeAsync("part.scd", records.ToAsyncEnumerable()));
+
+        Assert.Equal(exception.GetType(), projectionError.GetType());
+        Assert.Equal(exception.Message, projectionError.Message);
         Assert.Contains("NUL character", exception.Message);
         if (File.Exists(files.Output))
         {
             Assert.Equal(0, new FileInfo(files.Output).Length);
         }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ProjectsExactSizeAndReportsLossesForTheWrittenRows(bool binary)
+    {
+        IFileWriter writer = binary ? new LegacyScdBinaryPlugin() : new LegacyScdPlugin();
+        using var files = new LegacyScdTestFiles();
+        CatalogRecord[] records =
+        [
+            new("folder", "Archive", CatalogRecordKind.Folder) { Size = 24 },
+            new("file-a", "photo.jpg", CatalogRecordKind.File) { ParentId = "folder", Size = 1234567890 },
+            new("file-b", "PHOTO.jpg", CatalogRecordKind.File) { ParentId = "folder", Size = 24 }
+        ];
+        var projection = await writer.ProjectSizeAsync("part.scd", records.ToAsyncEnumerable());
+        Assert.False(File.Exists(files.Output));
+        Assert.NotNull(projection);
+        Assert.True(projection.IsExact);
+        Assert.Equal(await writer.WriteAsync(files.Output, records.ToAsyncEnumerable()), projection.SizeBytes);
+        Assert.Equal(new FileInfo(files.Output).Length, projection.SizeBytes);
+
+        var losses = await writer.AssessDataLossAsync("part.scd", records.ToAsyncEnumerable());
+        Assert.Contains(losses, item => item.Name == FileFormatDataLossFields.LegacyDirectorySizes && item.AffectedCount == 1);
+        Assert.Contains(losses, item => item.Name == FileFormatDataLossFields.SizePrecision && item.AffectedCount == 1);
     }
 
     [Fact]
