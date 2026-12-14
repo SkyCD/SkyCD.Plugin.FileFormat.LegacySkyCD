@@ -7,7 +7,6 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using SkyCD.SDK.Capabilities.Catalog;
-using SkyCD.FileFormats;
 using SkyCD.Plugin.FileFormat.LegacySkyCD.Models;
 using SkyCD.SDK.Capabilities.FileFormats;
 

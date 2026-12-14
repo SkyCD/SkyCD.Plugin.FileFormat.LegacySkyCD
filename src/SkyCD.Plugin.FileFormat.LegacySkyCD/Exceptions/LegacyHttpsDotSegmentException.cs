@@ -1,6 +1,6 @@
 using System;
 
-namespace SkyCD.FileFormats;
+namespace SkyCD.Plugin.FileFormat.LegacySkyCD.Exceptions;
 
 internal sealed class LegacyHttpsDotSegmentException : Exception
 {
