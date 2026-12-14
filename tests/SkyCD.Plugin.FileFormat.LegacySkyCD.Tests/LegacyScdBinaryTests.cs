@@ -117,6 +117,36 @@ public sealed class LegacyScdBinaryTests
     }
 
     [Fact]
+    public async Task Windows1252NameWarningMatchesNamesWrittenToTheFile()
+    {
+        CatalogRecord[] records =
+        [
+            new("lt", "Čia.txt", CatalogRecordKind.File) { Size = 24 },
+            new("emoji", "Music 🎵.txt", CatalogRecordKind.File) { Size = 24 },
+            new("ansi", "Résumé €.txt", CatalogRecordKind.File) { Size = 24 }
+        ];
+        using var files = new LegacyScdTestFiles();
+        var plugin = new LegacyScdBinaryPlugin();
+
+        var losses = await plugin.AssessDataLossAsync(files.Output, records.ToAsyncEnumerable());
+        var names = Assert.Single(losses, item => item.Name == FileFormatDataLossFields.Windows1252Names);
+        Assert.Equal(FileFormatDataLossCategories.Entries, names.Category);
+        Assert.Equal(2, names.AffectedCount);
+        var samplePrefix = records[0].Name + " → ";
+        Assert.StartsWith(samplePrefix, names.Sample);
+
+        await plugin.WriteAsync(files.Output, records.ToAsyncEnumerable());
+        var paths = (await ReadRecordsAsync(files.Output)).Select(record => record.Path).ToArray();
+        Assert.Equal(3, paths.Length);
+        Assert.DoesNotContain(records[0].Name, paths);
+        Assert.DoesNotContain(records[1].Name, paths);
+        Assert.Contains(records[2].Name, paths);
+        Assert.Contains(names.Sample![samplePrefix.Length..], paths);
+        var textLosses = await new LegacyScdPlugin().AssessDataLossAsync(files.Output, records.ToAsyncEnumerable());
+        Assert.DoesNotContain(textLosses, item => item.Name == FileFormatDataLossFields.Windows1252Names);
+    }
+
+    [Fact]
     public async Task AssessDataLoss_ReportsOnlyMediaWhoseProjectedPathsLoseTheirKind()
     {
         CatalogRecord[] rows =
