@@ -196,7 +196,7 @@ public class LegacyScdPluginTests
     [Fact]
     public async Task ReadAsync_ParsesLegacyScdSample()
     {
-        var samplePath = Path.Combine(AppContext.BaseDirectory, "fixtures", "gamez.scd");
+        var samplePath = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Scd", "gamez.scd");
 
         if (!File.Exists(samplePath))
         {
@@ -253,7 +253,7 @@ public class LegacyScdPluginTests
     [Fact]
     public async Task ReadThenWriteThenReadAsync_RoundTripsFixtureEntries()
     {
-        var samplePath = Path.Combine(AppContext.BaseDirectory, "fixtures", "gamez.scd");
+        var samplePath = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Scd", "gamez.scd");
 
         if (!File.Exists(samplePath))
         {
