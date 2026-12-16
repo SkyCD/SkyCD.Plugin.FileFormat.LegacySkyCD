@@ -27,23 +27,45 @@ back out when you need to hand the file to an old SkyCD install or keep an archi
    folder under your SkyCD plugin folder (set under **Options → Plugins → Plugin folder**).
 3. In **Options → Plugins**, rescan the plugin folder if SkyCD does not pick the plugin up.
 
-## Usage
+## Opening a catalog
 
-1. Find an old catalog file, for example `Games.scd` from an older SkyCD installation.
-2. Choose **File → Open…**, set the filter to **All supported files** (or `*.scd`) and pick the
-   file. SkyCD rebuilds the catalog: folders and files appear in the tree with their names and sizes.
-3. Both legacy layouts are recognised automatically: a file that starts with `# SkyCD File` is the
-   old VB6 binary catalog, everything else is read as the plain text catalog.
-4. To write a legacy file, choose **File → Save As…**, type a name such as `Games.scd` and pick
-   **SkyCD Legacy Text Format** or **SkyCD Legacy Binary Format** in the file type list.
-5. If your catalog holds data the old format cannot keep (extra properties, tags, or characters
-   outside the legacy Windows-1252 code page), SkyCD first shows a **Save Loss Warning** listing
-   what would be dropped. Choose **Yes, Save** to continue or **No, Do Not Save** and pick another
-   format.
-6. The text file you get holds one entry per line, folders ending in a backslash, for example
-   `[Disk]\Games\[1.5 KB] Readme.txt`. When an entry cannot be written to the old format at all
-   (a path the text layout would read as a comment, a name too long for the binary field limit),
-   SkyCD stops before writing and tells you to rename the entry or pick another format.
+Choose **File → Open...** (`Ctrl+O`), set the file type list to **SkyCD Legacy Text Format** (or
+**All supported files**) and pick a catalog such as `Games.scd`. Both legacy layouts are recognised
+automatically: a file that starts with `# SkyCD File` is the old binary catalog, everything else is
+read as the plain text catalog. To write one, choose **File → Save as...** (`F12`) and pick
+**SkyCD Legacy Text Format** or **SkyCD Legacy Binary Format** in the file type list.
+
+## What this plugin supports
+
+Opening a `.scd` catalog:
+
+- **Folders and entries**: the folder tree rebuilds from the stored paths, with entry names and
+  sizes. A top-level name such as `C:` or `[Disc]` becomes a media (disc) entry, and a line that
+  holds an `https://` address becomes a network entry under its host.
+- **Text layout**: one entry per line, folders ending in a backslash and sizes stored as
+  human-readable values such as `[1.5 KB]`. Lines starting with `#` are comments and are skipped.
+- **Binary layout**: the node tree of the old binary catalog, decoded from its Windows-1252 strings.
+
+Saving a `.scd` catalog:
+
+- **SkyCD Legacy Text Format** writes the text layout: one entry per line, folders ending in a
+  backslash, for example `[Disk]\Games\[1.5 KB] Readme.txt`, stored as UTF-8 text.
+- **SkyCD Legacy Binary Format** writes the old binary layout in Windows-1252. It is a write-only
+  choice; existing binary files load through the text format reader.
+- Both formats store entry paths and sizes only. When you choose a save destination, SkyCD shows a
+  **Save Loss Warning** listing the catalog data the format would drop and the entry names, sizes
+  or characters it cannot keep. Choose **Yes, Save** to continue or **No, Do Not Save** and pick
+  another format.
+
+Not supported:
+
+- **Catalog data beyond paths and sizes**: entry properties, tags, statuses, locations and virtual
+  collections are not written; the warning lists them.
+- **Names the old layout cannot hold**: a path the text layout would read as a comment, a name with
+  a NUL character, or a name too long for the binary field limit stops the save with an error
+  instead of a half-written catalog.
+- **Characters outside Windows-1252 in binary saves**: the binary format replaces them, and the
+  warning lists the affected names.
 
 ## Contributing
 
