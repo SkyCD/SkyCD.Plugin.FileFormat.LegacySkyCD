@@ -72,6 +72,19 @@ internal static class LegacyRowPaths
                     continue;
                 }
 
+                var ancestors = current.OmittedAncestors;
+                if (ancestors.Count > 0)
+                {
+                    for (var index = ancestors.Count - 1; index >= 0; index--)
+                    {
+                        pending.Push(current);
+                        var ancestor = ancestors[index];
+                        current = new CatalogRecord(string.Empty, ancestor.Name, ancestor.Kind);
+                    }
+
+                    continue;
+                }
+
                 var savedPath = current.Path?.TrimStart('/') ?? string.Empty;
                 var name = current.Name;
                 var sourceHttpsPath = GetSourceHttpsPath(current.Properties.GetValueOrDefault(KnownPropertyKeys.FullName));

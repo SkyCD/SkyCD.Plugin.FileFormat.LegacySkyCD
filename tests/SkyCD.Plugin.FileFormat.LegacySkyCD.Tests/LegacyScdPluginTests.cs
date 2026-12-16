@@ -58,6 +58,34 @@ public class LegacyScdPluginTests
         Assert.Contains(losses, item => item.Name == FileFormatDataLossFields.SizePrecision && item.AffectedCount == 1);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StandaloneExportResolvesOmittedHttpsAncestors(bool binary)
+    {
+        IFileWriter writer = binary ? new LegacyScdBinaryPlugin() : new LegacyScdPlugin();
+        using var files = new LegacyScdTestFiles();
+        CatalogRecord[] records =
+        [
+            new("file", "photo #1.jpg", CatalogRecordKind.File)
+            {
+                Size = 24,
+                OmittedAncestors =
+                [
+                    new("https://example.test/library/", CatalogRecordKind.NetworkFolder),
+                    new("A/B", CatalogRecordKind.Folder)
+                ]
+            }
+        ];
+
+        await writer.WriteAsync(files.Output, records.ToAsyncEnumerable());
+        var reader = new LegacyScdPlugin();
+        var reopened = await reader.ReadAsync(files.Output).Records.ToArrayAsync();
+
+        var entry = Assert.Single(reopened, item => item.Kind == CatalogRecordKind.NetworkResource);
+        Assert.Equal("https://example.test/library/A%2FB/photo%20%231.jpg", entry.Path);
+    }
+
     [Fact]
     public async Task ReadAsync_ProducesIndependentRootsAndParentLinks()
     {
