@@ -11,8 +11,6 @@ binary file written by the original Visual Basic program. This plugin reads both
 so a catalog from years ago opens in current SkyCD like any other catalog, and it can write them
 back out when you need to hand the file to an old SkyCD install or keep an archive copy.
 
-![SkyCD Options dialog with the Plugins page open after installing the plugin](.github/images/SkyCD.Plugin.FileFormat.LegacySkyCD-options.png)
-
 ## Installation
 
 ### From the SkyCD marketplace (recommended)
