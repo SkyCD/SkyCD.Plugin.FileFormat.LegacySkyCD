@@ -71,7 +71,7 @@ Not supported:
 
 - Report bugs and request features through [GitHub Issues](https://github.com/SkyCD/SkyCD.Plugin.FileFormat.LegacySkyCD/issues).
 - To fix a bug or add a feature, fork the repository and open a pull request against `main`.
-- Development setup: .NET 10; check out [SkyCD](https://github.com/SkyCD/SkyCD) at `main`
+- Development setup: the current .NET SDK; check out [SkyCD](https://github.com/SkyCD/SkyCD) at `main`
   under `.host/SkyCD` (or point the MSBuild property `SkyCDHostRoot` at that checkout);
   restore requires access to the SkyCD GitHub Packages feed. The tests that use the historical
   `gamez.scd` fixture need that host checkout.
