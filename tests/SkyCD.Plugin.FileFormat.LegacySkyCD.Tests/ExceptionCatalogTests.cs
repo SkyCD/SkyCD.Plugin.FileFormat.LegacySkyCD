@@ -1,3 +1,9 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using SkyCD.LegacyFormats.Tests;
+using SkyCD.SDK.Capabilities.Catalog;
 using SkyCD.SDK.Services;
 using SkyCD.SDK.Localization;
 using Xunit;
@@ -18,6 +24,31 @@ public sealed class ExceptionCatalogTests
         Assert.Contains("invalid_legacy_scd_binary_exception:", catalog.GetCatalog("lt"));
         Assert.Contains("legacy_scd_node_field_limit_exception:", catalog.GetCatalog("en"));
         Assert.Contains("legacy_scd_node_field_limit_exception:", catalog.GetCatalog("lt"));
+    }
+
+    [Theory]
+    [InlineData(".")]
+    [InlineData("..")]
+    public async Task HttpsDotSegmentUsesThePluginExceptionCatalog(string segment)
+    {
+        var registry = new RecordingRegistry();
+        var plugin = new LegacyScdPlugin(registry);
+        using var files = new LegacyScdTestFiles();
+        CatalogRecord[] records =
+        [
+            new("root", "https://example.test/", CatalogRecordKind.NetworkFolder),
+            new("entry", segment, CatalogRecordKind.File) { ParentId = "root" }
+        ];
+
+        var exception = await Assert.ThrowsAnyAsync<Exception>(() =>
+            plugin.WriteAsync(files.Output, records.ToAsyncEnumerable()));
+
+        var key = ExceptionTranslationKey.FromType(exception.GetType());
+        Assert.EndsWith(".legacy_https_dot_segment_exception", key);
+        Assert.Equal(segment, Assert.Single(ExceptionTranslationKey.GetArguments(exception)));
+        Assert.Contains("legacy_https_dot_segment_exception:", registry.Catalog!.GetCatalog("en"));
+        Assert.Contains("legacy_https_dot_segment_exception:", registry.Catalog.GetCatalog("lt"));
+        Assert.False(File.Exists(files.Output));
     }
 
     private sealed class RecordingRegistry : ITranslationService
