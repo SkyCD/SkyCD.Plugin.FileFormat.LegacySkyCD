@@ -58,6 +58,45 @@ public class LegacyScdPluginTests
         Assert.Contains(losses, item => item.Name == FileFormatDataLossFields.SizePrecision && item.AffectedCount == 1);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task AssessmentReportsOnlyMissingParentsWithoutSavedPaths(bool binary, bool omitParent)
+    {
+        IFileWriter writer = binary ? new LegacyScdBinaryPlugin() : new LegacyScdPlugin();
+        CatalogRecord[] records =
+        [
+            new("folder", "Archive", CatalogRecordKind.Folder),
+            new("linked", "linked.txt", CatalogRecordKind.File) { ParentId = "folder" },
+            new("selected", "selected.txt", CatalogRecordKind.File)
+            {
+                ParentId = omitParent ? "outside" : null
+            },
+            new("with-path", "known.txt", CatalogRecordKind.File)
+            {
+                ParentId = "outside",
+                Path = "/Archive/known.txt"
+            },
+            new("network", "https://example.test/known.txt", CatalogRecordKind.NetworkResource)
+            {
+                ParentId = "outside"
+            }
+        ];
+
+        var losses = await writer.AssessDataLossAsync("selection.scd", records.ToAsyncEnumerable());
+        var hierarchy = losses.Where(item => item.Name == FileFormatDataLossFields.ParentId);
+        if (omitParent)
+        {
+            Assert.Equal(1, Assert.Single(hierarchy).AffectedCount);
+        }
+        else
+        {
+            Assert.Empty(hierarchy);
+        }
+    }
+
     [Fact]
     public async Task ReadAsync_ProducesIndependentRootsAndParentLinks()
     {
