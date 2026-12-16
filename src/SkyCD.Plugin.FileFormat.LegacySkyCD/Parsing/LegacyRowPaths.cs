@@ -77,10 +77,14 @@ internal static class LegacyRowPaths
                 var sourceHttpsPath = GetSourceHttpsPath(current.Properties.GetValueOrDefault(KnownPropertyKeys.FullName));
                 var isNetwork = IsNetworkRow(current);
                 var explicitHttpsPath = LegacyHttpsPaths.Compose(string.Empty, name,
-                    allowExplicitUrl: string.IsNullOrWhiteSpace(parentId) || isNetwork);
+                    allowExplicitUrl: (current.SourceAncestors.Count == 0 && string.IsNullOrWhiteSpace(parentId)) || isNetwork);
                 if (explicitHttpsPath is not null || sourceHttpsPath is not null)
                 {
                     paths[current] = (explicitHttpsPath ?? sourceHttpsPath!, false);
+                }
+                else if (current.SourceAncestors.Count > 0)
+                {
+                    paths[current] = ResolveSourcePath(current);
                 }
                 else if (string.IsNullOrWhiteSpace(parentId))
                 {
@@ -145,6 +149,33 @@ internal static class LegacyRowPaths
         }
 
         return result;
+    }
+
+    private static (string Path, bool HasBlankAncestor) ResolveSourcePath(CatalogRecord row)
+    {
+        var ancestors = row.SourceAncestors;
+        for (var index = ancestors.Count - 1; index >= 0; index--)
+        {
+            var ancestor = ancestors[index];
+            var allowUrl = ancestor.IsRoot ||
+                ancestor.Kind is CatalogRecordKind.NetworkFolder or CatalogRecordKind.NetworkResource;
+            if (LegacyHttpsPaths.Compose(string.Empty, ancestor.Name, allowExplicitUrl: allowUrl) is not { } url)
+            {
+                continue;
+            }
+
+            for (var child = index + 1; child < ancestors.Count; child++)
+            {
+                url = LegacyHttpsPaths.Compose(url, ancestors[child].Name, allowExplicitUrl: false)!;
+            }
+
+            return (LegacyHttpsPaths.Compose(url, row.Name, allowExplicitUrl: false)!, false);
+        }
+
+        // Detached catalog paths retain whitespace inside their original path components.
+        var path = string.Join('/', ancestors.Select(ancestor => ancestor.Name).Append(row.Name));
+        return (path.TrimStart('/').Replace('/', '\\'),
+            ancestors.Any(ancestor => ancestor.Name.Length > 0 && string.IsNullOrWhiteSpace(ancestor.Name)));
     }
 
     internal static string? GetSourceHttpsPath(object? value)

@@ -178,6 +178,31 @@ public class LegacyScdPluginTests
     }
 
     [Fact]
+    public async Task DetachedRecordWithCapturedAncestorsKeepsItsHttpsPath()
+    {
+        using var files = new LegacyScdTestFiles();
+        var plugin = new LegacyScdPlugin();
+        var record = new CatalogRecord("file", "File.txt", CatalogRecordKind.File)
+        {
+            Size = 24,
+            SourceAncestors =
+            [
+                new("https://example.test", CatalogRecordKind.NetworkFolder, IsRoot: true),
+                new("Folder", CatalogRecordKind.Folder, IsRoot: false)
+            ]
+        };
+
+        var assessment = await plugin.AssessDataLossAsync(files.Output,
+            new[] { record with { ParentId = "omitted" } }.ToAsyncEnumerable());
+        Assert.DoesNotContain(assessment, item => item.Name == FileFormatDataLossFields.ParentId);
+
+        await plugin.WriteAsync(files.Output, new[] { record }.ToAsyncEnumerable());
+        var decoded = Assert.Single(await ReadRecordsAsync(files.Output),
+            entry => entry.Kind == CatalogRecordKind.NetworkResource);
+        Assert.Equal("https://example.test/Folder/File.txt", decoded.Path);
+    }
+
+    [Fact]
     public async Task AssessDataLossAsync_ReportsSizePrecision()
     {
         IFileWriter[] plugins = [new LegacyScdPlugin(), new LegacyScdBinaryPlugin()];

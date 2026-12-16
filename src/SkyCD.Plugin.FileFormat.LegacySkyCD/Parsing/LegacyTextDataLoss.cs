@@ -85,6 +85,7 @@ internal static class LegacyTextDataLoss
         var ids = records.Select(record => record.Id).ToHashSet(StringComparer.Ordinal);
         var detached = records.Count(record => !string.IsNullOrWhiteSpace(record.ParentId) &&
             !ids.Contains(record.ParentId) && string.IsNullOrWhiteSpace(record.Path) &&
+            record.SourceAncestors.Count == 0 &&
             LegacyRowPaths.GetSourceHttpsPath(record.Properties.GetValueOrDefault(KnownPropertyKeys.FullName)) is null &&
             (!LegacyRowPaths.IsNetworkKind(record.Kind.ToString()) ||
                 LegacyRowPaths.GetSourceHttpsPath(record.Name) is null));
