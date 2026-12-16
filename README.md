@@ -6,7 +6,7 @@
 
 # Legacy SkyCD Formats
 
-Old SkyCD versions kept your collection in a single `.scd` file — either a plain text list or a
+Old SkyCD versions kept your collection in a single `.scd` file: either a plain text list or a
 binary file written by the original Visual Basic program. This plugin reads both of those layouts,
 so a catalog from years ago opens in current SkyCD like any other catalog, and it can write them
 back out when you need to hand the file to an old SkyCD install or keep an archive copy.
@@ -32,17 +32,17 @@ back out when you need to hand the file to an old SkyCD install or keep an archi
 1. Find an old catalog file, for example `Games.scd` from an older SkyCD installation.
 2. Choose **File → Open…**, set the filter to **All supported files** (or `*.scd`) and pick the
    file. SkyCD rebuilds the catalog: folders and files appear in the tree with their names and sizes.
-3. Both legacy layouts are recognised automatically — a file that starts with `# SkyCD File` is the
+3. Both legacy layouts are recognised automatically: a file that starts with `# SkyCD File` is the
    old VB6 binary catalog, everything else is read as the plain text catalog.
 4. To write a legacy file, choose **File → Save As…**, type a name such as `Games.scd` and pick
    **SkyCD Legacy Text Format** or **SkyCD Legacy Binary Format** in the file type list.
-5. If your catalog holds data the old format cannot keep — extra properties, tags, or characters
-   outside the legacy Windows-1252 code page — SkyCD first shows a **Save Loss Warning** listing
+5. If your catalog holds data the old format cannot keep (extra properties, tags, or characters
+   outside the legacy Windows-1252 code page), SkyCD first shows a **Save Loss Warning** listing
    what would be dropped. Choose **Yes, Save** to continue or **No, Do Not Save** and pick another
    format.
 6. The text file you get holds one entry per line, folders ending in a backslash, for example
-   `[Disk]\Games\[1.5 KB] Readme.txt`. When an entry cannot be written to the old format at all —
-   a path the text layout would read as a comment, a name too long for the binary field limit —
+   `[Disk]\Games\[1.5 KB] Readme.txt`. When an entry cannot be written to the old format at all
+   (a path the text layout would read as a comment, a name too long for the binary field limit),
    SkyCD stops before writing and tells you to rename the entry or pick another format.
 
 ## Contributing
