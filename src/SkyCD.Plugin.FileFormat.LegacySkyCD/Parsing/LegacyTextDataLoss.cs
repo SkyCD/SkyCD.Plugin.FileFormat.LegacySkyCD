@@ -63,7 +63,7 @@ internal static class LegacyTextDataLoss
         FileFormatDataLossRequest request, bool preservesMediaKind = false)
     {
         var fieldLosses = FileFormatDataLossAssessmentBuilder.AssessEntries(request,
-            FileFormatEntryFieldSupport.Kind | FileFormatEntryFieldSupport.Size);
+            FileFormatEntryFieldSupport.Kind | FileFormatEntryFieldSupport.Size | FileFormatEntryFieldSupport.ParentId);
         var items = fieldLosses.ToList();
         AddNameLoss(request, items);
         AddLoss(request, items, FileFormatDataLossFields.LegacyNetworkKinds, entry => LegacyRowPaths.IsNetworkKind(entry.Kind));
@@ -82,6 +82,17 @@ internal static class LegacyTextDataLoss
     internal static void AddWrittenLosses(List<FileFormatDataLossItem> items, IReadOnlyList<CatalogRecord> records,
         string formatId, bool textFormat, CancellationToken cancellationToken)
     {
+        var ids = records.Select(record => record.Id).ToHashSet(StringComparer.Ordinal);
+        var detached = records.Count(record => !string.IsNullOrWhiteSpace(record.ParentId) &&
+            !ids.Contains(record.ParentId) && string.IsNullOrWhiteSpace(record.Path) &&
+            LegacyRowPaths.GetSourceHttpsPath(record.Properties.GetValueOrDefault(KnownPropertyKeys.FullName)) is null &&
+            (!LegacyRowPaths.IsNetworkKind(record.Kind.ToString()) ||
+                LegacyRowPaths.GetSourceHttpsPath(record.Name) is null));
+        if (detached > 0)
+        {
+            items.Add(new(FileFormatDataLossCategories.Entries, FileFormatDataLossFields.ParentId, detached));
+        }
+
         var projected = LegacyRowPaths.Build(records, textFormat);
         var collisions = new LegacyPathCaseCollisions();
         collisions.AddPart(projected, formatId, cancellationToken);

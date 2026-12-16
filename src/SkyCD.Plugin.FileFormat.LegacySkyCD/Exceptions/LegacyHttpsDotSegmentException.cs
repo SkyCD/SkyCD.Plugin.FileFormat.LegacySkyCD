@@ -1,12 +1,11 @@
 using System;
+using System.Collections.Generic;
+using SkyCD.SDK.Localization;
 
 namespace SkyCD.Plugin.FileFormat.LegacySkyCD.Exceptions;
 
-internal sealed class LegacyHttpsDotSegmentException : Exception
+internal sealed class LegacyHttpsDotSegmentException(string name)
+    : Exception($"The legacy catalog cannot represent '{name}' as a child of an HTTPS path."), IExceptionTranslationArguments
 {
-    internal LegacyHttpsDotSegmentException(string name)
-        : base($"The legacy catalog cannot represent '{name}' as a child of an HTTPS path.")
-    {
-        Data[LegacyWriteErrorData.HttpsDotSegment] = name;
-    }
+    public IReadOnlyList<object> TranslationArguments { get; } = [name];
 }
