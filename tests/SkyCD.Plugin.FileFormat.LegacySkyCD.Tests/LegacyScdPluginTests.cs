@@ -1,3 +1,4 @@
+using SkyCD.Testing;
 using SkyCD.SDK.Properties;
 using System;
 using System.Collections.Generic;
@@ -28,7 +29,7 @@ public class LegacyScdPluginTests
             new("invalid", "bad\0name.txt", CatalogRecordKind.File) { Size = 4 }
         ];
 
-        var exception = await Assert.ThrowsAnyAsync<IOException>(() => plugin.WriteAsync(files.Output, records.ToAsyncEnumerable()));
+        var exception = await Assert.ThrowsAnyAsync<IOException>(() => plugin.WriteAsync(files.Output, new InMemoryCatalogRepository(records)));
 
         Assert.Contains("NUL character", exception.Message);
         if (File.Exists(files.Output))
@@ -50,10 +51,10 @@ public class LegacyScdPluginTests
             new("file-a", "photo.jpg", CatalogRecordKind.File) { ParentId = "folder", Size = 1234567890 },
             new("file-b", "PHOTO.jpg", CatalogRecordKind.File) { ParentId = "folder", Size = 24 }
         ];
-        var bytes = await writer.WriteAsync(files.Output, records.ToAsyncEnumerable());
+        var bytes = await writer.WriteAsync(files.Output, new InMemoryCatalogRepository(records));
         Assert.Equal(new FileInfo(files.Output).Length, bytes);
 
-        var losses = await writer.AssessDataLossAsync("part.scd", records.ToAsyncEnumerable());
+        var losses = await writer.AssessDataLossAsync("part.scd", new InMemoryCatalogRepository(records));
         Assert.Contains(losses, item => item.Name == FileFormatDataLossFields.LegacyDirectorySizes && item.AffectedCount == 1);
         Assert.Contains(losses, item => item.Name == FileFormatDataLossFields.SizePrecision && item.AffectedCount == 1);
     }
@@ -85,7 +86,7 @@ public class LegacyScdPluginTests
             }
         ];
 
-        var losses = await writer.AssessDataLossAsync("selection.scd", records.ToAsyncEnumerable());
+        var losses = await writer.AssessDataLossAsync("selection.scd", new InMemoryCatalogRepository(records));
         var hierarchy = losses.Where(item => item.Name == FileFormatDataLossFields.ParentId);
         if (omitParent)
         {
@@ -131,7 +132,7 @@ public class LegacyScdPluginTests
             new("1", "Photos", CatalogRecordKind.Folder),
             new("2", name, CatalogRecordKind.Folder)
         ];
-        var result = await Assert.ThrowsAnyAsync<IOException>(() => plugin.WriteAsync(target, records.ToAsyncEnumerable()));
+        var result = await Assert.ThrowsAnyAsync<IOException>(() => plugin.WriteAsync(target, new InMemoryCatalogRepository(records)));
 
         Assert.Contains(name, result.Message);
         Assert.Contains("read as a comment", result.Message);
@@ -152,7 +153,7 @@ public class LegacyScdPluginTests
         });
         var plugin = new LegacyScdPlugin();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            plugin.WriteAsync(files.Output, cancelled, cancellationToken: cancellation.Token));
+            plugin.WriteAsync(files.Output, new StreamingCatalogRepository(cancelled), cancellationToken: cancellation.Token));
         Assert.False(File.Exists(files.Output));
     }
 
@@ -169,7 +170,7 @@ public class LegacyScdPluginTests
             Size = 24,
             Properties = new Dictionary<string, object?> { [KnownPropertyKeys.FullName] = detachedPath }
         };
-        var length = await new LegacyScdPlugin().WriteAsync(files.Output, new[] { record }.ToAsyncEnumerable());
+        var length = await new LegacyScdPlugin().WriteAsync(files.Output, new InMemoryCatalogRepository(new[] { record }));
 
         Assert.Equal(new FileInfo(files.Output).Length, length);
         var decoded = Assert.Single(await ReadRecordsAsync(files.Output), entry => entry.Kind == CatalogRecordKind.File || entry.Kind == CatalogRecordKind.NetworkResource);
@@ -190,7 +191,7 @@ public class LegacyScdPluginTests
 
         foreach (var plugin in plugins)
         {
-            var assessment = await plugin.AssessDataLossAsync("catalog.scd", records.ToAsyncEnumerable());
+            var assessment = await plugin.AssessDataLossAsync("catalog.scd", new InMemoryCatalogRepository(records));
             var loss = Assert.Single(assessment, item => item.Name == FileFormatDataLossFields.SizePrecision);
             Assert.Equal(1, loss.AffectedCount);
             Assert.Contains("large.dat: 1234567890 bytes", loss.Sample);
@@ -258,7 +259,7 @@ public class LegacyScdPluginTests
 
         using var files = new LegacyScdTestFiles();
         var outputPath = files.Output;
-        await plugin.WriteAsync(outputPath, catalog.ToAsyncEnumerable());
+        await plugin.WriteAsync(outputPath, new InMemoryCatalogRepository(catalog));
 
         var parsed = await ReadRecordsAsync(outputPath);
         Assert.Equal(4, parsed.Count);
@@ -281,7 +282,7 @@ public class LegacyScdPluginTests
         var plugin = new LegacyScdPlugin();
         using var files = new LegacyScdTestFiles();
         var target = files.Output;
-        await plugin.WriteAsync(target, rows.ToAsyncEnumerable());
+        await plugin.WriteAsync(target, new InMemoryCatalogRepository(rows));
 
         var catalog = await ReadRecordsAsync(target);
         var leaf = Assert.Single(catalog, entry => entry.Kind == CatalogRecordKind.File);
@@ -304,7 +305,7 @@ public class LegacyScdPluginTests
 
         using var files = new LegacyScdTestFiles();
         var serialized = files.Output;
-        await new LegacyScdPlugin().WriteAsync(serialized, parsed.ToAsyncEnumerable());
+        await new LegacyScdPlugin().WriteAsync(serialized, new InMemoryCatalogRepository(parsed));
 
         var reparsed = await ReadRecordsAsync(serialized);
         Assert.Equal(parsed.Count, reparsed.Count);
@@ -347,7 +348,7 @@ public class LegacyScdPluginTests
         catalog.Add(PathRecord(@"[Disk]\Folder\File.txt", bytes));
         using var files = new LegacyScdTestFiles();
         var target = files.Output;
-        await plugin.WriteAsync(target, catalog.ToAsyncEnumerable());
+        await plugin.WriteAsync(target, new InMemoryCatalogRepository(catalog));
         Assert.Equal($"[Disk]\\Folder\\[{token}] File.txt" + Environment.NewLine,
             await File.ReadAllTextAsync(target));
     }

@@ -1,3 +1,4 @@
+using SkyCD.Testing;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -24,7 +25,7 @@ public sealed class LegacyScdBinaryTests
         using var files = new LegacyScdTestFiles();
         var stream = files.Output;
 
-        await new LegacyScdBinaryPlugin().WriteAsync(stream, catalog.ToAsyncEnumerable());
+        await new LegacyScdBinaryPlugin().WriteAsync(stream, new InMemoryCatalogRepository(catalog));
 
         var read = await ReadRecordsAsync(stream);
         var entry = Assert.Single(read);
@@ -40,7 +41,7 @@ public sealed class LegacyScdBinaryTests
         using var files = new LegacyScdTestFiles();
 
         var exception = await Assert.ThrowsAnyAsync<IOException>(() =>
-            new LegacyScdBinaryPlugin().WriteAsync(files.Output, rows.ToAsyncEnumerable()));
+            new LegacyScdBinaryPlugin().WriteAsync(files.Output, new InMemoryCatalogRepository(rows)));
 
         Assert.Equal("legacy_scd_node_field_limit_exception", ExceptionTranslationKey.FromType(exception.GetType()).Split('.')[^1]);
         Assert.Equal((int)ushort.MaxValue,
@@ -59,7 +60,7 @@ public sealed class LegacyScdBinaryTests
         using var files = new LegacyScdTestFiles();
         var stream = files.Output;
 
-        await new LegacyScdBinaryPlugin().WriteAsync(stream, rows.ToAsyncEnumerable());
+        await new LegacyScdBinaryPlugin().WriteAsync(stream, new InMemoryCatalogRepository(rows));
 
         var entries = await ReadRecordsAsync(stream);
         Assert.Equal(3, entries.Count);
@@ -76,7 +77,7 @@ public sealed class LegacyScdBinaryTests
         using var files = new LegacyScdTestFiles();
         var stream = files.Output;
 
-        await new LegacyScdBinaryPlugin().WriteAsync(stream, catalog.ToAsyncEnumerable());
+        await new LegacyScdBinaryPlugin().WriteAsync(stream, new InMemoryCatalogRepository(catalog));
 
         var entries = await ReadRecordsAsync(stream);
         Assert.Equal(4, entries.Count);
@@ -102,7 +103,7 @@ public sealed class LegacyScdBinaryTests
         using var files = new LegacyScdTestFiles();
         var stream = files.Output;
 
-        var result = await new LegacyScdBinaryPlugin().WriteAsync(stream, catalog.ToAsyncEnumerable());
+        var result = await new LegacyScdBinaryPlugin().WriteAsync(stream, new InMemoryCatalogRepository(catalog));
 
         var bytes = await File.ReadAllBytesAsync(stream);
         Assert.Equal(bytes.LongLength, result);
@@ -128,21 +129,21 @@ public sealed class LegacyScdBinaryTests
         using var files = new LegacyScdTestFiles();
         var plugin = new LegacyScdBinaryPlugin();
 
-        var losses = await plugin.AssessDataLossAsync(files.Output, records.ToAsyncEnumerable());
+        var losses = await plugin.AssessDataLossAsync(files.Output, new InMemoryCatalogRepository(records));
         var names = Assert.Single(losses, item => item.Name == FileFormatDataLossFields.Windows1252Names);
         Assert.Equal(FileFormatDataLossCategories.Entries, names.Category);
         Assert.Equal(2, names.AffectedCount);
         var samplePrefix = records[0].Name + " → ";
         Assert.StartsWith(samplePrefix, names.Sample);
 
-        await plugin.WriteAsync(files.Output, records.ToAsyncEnumerable());
+        await plugin.WriteAsync(files.Output, new InMemoryCatalogRepository(records));
         var paths = (await ReadRecordsAsync(files.Output)).Select(record => record.Path).ToArray();
         Assert.Equal(3, paths.Length);
         Assert.DoesNotContain(records[0].Name, paths);
         Assert.DoesNotContain(records[1].Name, paths);
         Assert.Contains(records[2].Name, paths);
         Assert.Contains(names.Sample![samplePrefix.Length..], paths);
-        var textLosses = await new LegacyScdPlugin().AssessDataLossAsync(files.Output, records.ToAsyncEnumerable());
+        var textLosses = await new LegacyScdPlugin().AssessDataLossAsync(files.Output, new InMemoryCatalogRepository(records));
         Assert.DoesNotContain(textLosses, item => item.Name == FileFormatDataLossFields.Windows1252Names);
     }
 
@@ -156,7 +157,7 @@ public sealed class LegacyScdBinaryTests
             new("nested-media", "[Nested]", CatalogRecordKind.Media) { ParentId = "folder" },
             new("plain-media", "Plain", CatalogRecordKind.Media)
         ];
-        var loss = await new LegacyScdBinaryPlugin().AssessDataLossAsync("catalog.scd", rows.ToAsyncEnumerable());
+        var loss = await new LegacyScdBinaryPlugin().AssessDataLossAsync("catalog.scd", new InMemoryCatalogRepository(rows));
         var kind = Assert.Single(loss, item => item.Name == FileFormatDataLossFields.Kind);
         Assert.Equal(2, kind.AffectedCount);
     }

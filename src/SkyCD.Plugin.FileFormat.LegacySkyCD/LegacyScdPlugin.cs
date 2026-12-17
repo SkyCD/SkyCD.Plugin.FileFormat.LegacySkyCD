@@ -37,8 +37,8 @@ public sealed class LegacyScdPlugin : IFileReader, IFileWriter
     public int LegacyFinalSizeProjectionVersion => 1;
 
     public Task<IReadOnlyList<FileFormatDataLossItem>> AssessDataLossAsync(string fileName,
-        IAsyncEnumerable<CatalogRecord> records, CancellationToken cancellationToken = default) =>
-        LegacyTextCatalogService.AssessTextDataLossAsync(SupportedFormat.FormatId, fileName, records, cancellationToken);
+        ICatalogReadRepository catalog, CancellationToken cancellationToken = default) =>
+        LegacyTextCatalogService.AssessTextDataLossAsync(SupportedFormat.FormatId, fileName, catalog.ReadDocumentsAsync(cancellationToken), cancellationToken);
 
     public FileReadResult ReadAsync(string sourcePath, CancellationToken cancellationToken = default) =>
         new(ReadRecordsAsync(sourcePath, cancellationToken), ReadOnlyDictionary<string, object?>.Empty);
@@ -70,9 +70,10 @@ public sealed class LegacyScdPlugin : IFileReader, IFileWriter
         }
     }
 
-    public async Task<long> WriteAsync(string destinationPath, IAsyncEnumerable<CatalogRecord> records,
+    public async Task<long> WriteAsync(string destinationPath, ICatalogReadRepository catalog,
         IReadOnlyDictionary<string, object?>? metadata = null, CancellationToken cancellationToken = default)
     {
+        var records = catalog.ReadDocumentsAsync(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         var entries = await LegacyTextCatalogService.PrepareWriteAsync(records, rejectNullCharacters: true,
             cancellationToken);
