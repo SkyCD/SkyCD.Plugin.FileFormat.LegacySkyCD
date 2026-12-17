@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using SkyCD.SDK.Capabilities.FileFormats;
-using SkyCD.SDK.Capabilities.Catalog;
 
 namespace SkyCD.Plugin.FileFormat.LegacySkyCD.Parsing;
 
@@ -19,15 +18,15 @@ internal sealed class LegacyPathCaseCollisions
     private int fileFolderAffected;
     private string? fileFolderSample;
 
-    public void AddPart(IEnumerable<CatalogRecord> rows, string formatId,
+    internal static bool SupportsFormat(string formatId) =>
+        formatId.ToLowerInvariant() is "legacy-scd" or "legacy-cscd" or "legacy-scd-binary";
+
+    public void AddPart(IReadOnlyList<LegacyRowEntry> projected, string formatId,
         CancellationToken cancellationToken)
     {
-        List<LegacyRowEntry> projected;
         List<LegacyDecodedPath> paths;
         try
         {
-            projected = LegacyRowPaths.Build(rows,
-                textFormat: !formatId.Equals("legacy-scd-binary", StringComparison.OrdinalIgnoreCase));
             paths = LegacyDecodedPaths.Read(projected, formatId, cancellationToken).ToList();
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException)

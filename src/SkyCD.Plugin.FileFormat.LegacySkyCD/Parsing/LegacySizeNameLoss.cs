@@ -6,7 +6,6 @@ using System.Text;
 using System.Threading;
 using SkyCD.Text.Encodings;
 using SkyCD.SDK.Capabilities.FileFormats;
-using SkyCD.SDK.Capabilities.Catalog;
 
 namespace SkyCD.Plugin.FileFormat.LegacySkyCD.Parsing;
 
@@ -15,13 +14,11 @@ internal sealed class LegacySizeNameLoss
     private int affected;
     private string? sample;
 
-    public void AddPart(IEnumerable<CatalogRecord> rows, string formatId,
+    public void AddPart(IReadOnlyList<LegacyRowEntry> projected, string formatId,
         CancellationToken cancellationToken)
     {
         try
         {
-            var projected = LegacyRowPaths.Build(rows,
-                textFormat: !formatId.Equals("legacy-scd-binary", StringComparison.OrdinalIgnoreCase));
             var affectedOwners = new HashSet<int>();
             var sourceLines = new Dictionary<int, IReadOnlyList<string>>();
             string? partSample = null;

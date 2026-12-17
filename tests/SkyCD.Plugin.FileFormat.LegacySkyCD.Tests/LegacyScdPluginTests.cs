@@ -15,6 +15,88 @@ namespace SkyCD.LegacyFormats.Tests;
 
 public class LegacyScdPluginTests
 {
+    [Theory]
+    [InlineData("legacy-scd")]
+    [InlineData("legacy-scd-binary")]
+    public async Task ScdRejectsANulInALaterEntryBeforeWritingAnyBytes(string formatId)
+    {
+        IFileWriter plugin = formatId == "legacy-scd" ? new LegacyScdPlugin() : new LegacyScdBinaryPlugin();
+        using var files = new LegacyScdTestFiles();
+        CatalogRecord[] records =
+        [
+            new("valid", "valid.txt", CatalogRecordKind.File) { Size = 4 },
+            new("invalid", "bad\0name.txt", CatalogRecordKind.File) { Size = 4 }
+        ];
+
+        var exception = await Assert.ThrowsAnyAsync<IOException>(() => plugin.WriteAsync(files.Output, records.ToAsyncEnumerable()));
+
+        Assert.Contains("NUL character", exception.Message);
+        if (File.Exists(files.Output))
+        {
+            Assert.Equal(0, new FileInfo(files.Output).Length);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReportsLossesForTheWrittenRows(bool binary)
+    {
+        IFileWriter writer = binary ? new LegacyScdBinaryPlugin() : new LegacyScdPlugin();
+        using var files = new LegacyScdTestFiles();
+        CatalogRecord[] records =
+        [
+            new("folder", "Archive", CatalogRecordKind.Folder) { Size = 24 },
+            new("file-a", "photo.jpg", CatalogRecordKind.File) { ParentId = "folder", Size = 1234567890 },
+            new("file-b", "PHOTO.jpg", CatalogRecordKind.File) { ParentId = "folder", Size = 24 }
+        ];
+        var bytes = await writer.WriteAsync(files.Output, records.ToAsyncEnumerable());
+        Assert.Equal(new FileInfo(files.Output).Length, bytes);
+
+        var losses = await writer.AssessDataLossAsync("part.scd", records.ToAsyncEnumerable());
+        Assert.Contains(losses, item => item.Name == FileFormatDataLossFields.LegacyDirectorySizes && item.AffectedCount == 1);
+        Assert.Contains(losses, item => item.Name == FileFormatDataLossFields.SizePrecision && item.AffectedCount == 1);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task AssessmentReportsOnlyMissingParentsWithoutSavedPaths(bool binary, bool omitParent)
+    {
+        IFileWriter writer = binary ? new LegacyScdBinaryPlugin() : new LegacyScdPlugin();
+        CatalogRecord[] records =
+        [
+            new("folder", "Archive", CatalogRecordKind.Folder),
+            new("linked", "linked.txt", CatalogRecordKind.File) { ParentId = "folder" },
+            new("selected", "selected.txt", CatalogRecordKind.File)
+            {
+                ParentId = omitParent ? "outside" : null
+            },
+            new("with-path", "known.txt", CatalogRecordKind.File)
+            {
+                ParentId = "outside",
+                Path = "/Archive/known.txt"
+            },
+            new("network", "https://example.test/known.txt", CatalogRecordKind.NetworkResource)
+            {
+                ParentId = "outside"
+            }
+        ];
+
+        var losses = await writer.AssessDataLossAsync("selection.scd", records.ToAsyncEnumerable());
+        var hierarchy = losses.Where(item => item.Name == FileFormatDataLossFields.ParentId);
+        if (omitParent)
+        {
+            Assert.Equal(1, Assert.Single(hierarchy).AffectedCount);
+        }
+        else
+        {
+            Assert.Empty(hierarchy);
+        }
+    }
+
     [Fact]
     public async Task ReadAsync_ProducesIndependentRootsAndParentLinks()
     {
@@ -90,7 +172,7 @@ public class LegacyScdPluginTests
         var length = await new LegacyScdPlugin().WriteAsync(files.Output, new[] { record }.ToAsyncEnumerable());
 
         Assert.Equal(new FileInfo(files.Output).Length, length);
-        var decoded = Assert.Single(await ReadRecordsAsync(files.Output), entry => entry.Path == expectedPath);
+        var decoded = Assert.Single(await ReadRecordsAsync(files.Output), entry => entry.Kind == CatalogRecordKind.File || entry.Kind == CatalogRecordKind.NetworkResource);
         Assert.Equal(expectedPath, decoded.Path);
         Assert.Equal(24, decoded.Size);
     }
@@ -137,7 +219,7 @@ public class LegacyScdPluginTests
         var fixturePath = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Scd", "catalog-sample.scd");
 
         var catalog = await ReadRecordsAsync(fixturePath);
-        Assert.True(catalog.Count >= 5);
+        Assert.Equal(9, catalog.Count);
         Assert.Contains(catalog, entry => entry.Path == @"[Disk]\Games\Doom.exe");
         Assert.Contains(catalog, entry => entry.Path == @"[Disk]\Pictures" && entry.Kind == CatalogRecordKind.Folder);
     }
@@ -157,7 +239,7 @@ public class LegacyScdPluginTests
         using var files = new LegacyScdTestFiles();
         var source = files.WriteSource(System.Text.Encoding.UTF8.GetBytes(testContent));
         var catalog = await ReadRecordsAsync(source);
-        Assert.True(catalog.Count >= 4);
+        Assert.Equal(8, catalog.Count);
 
         Assert.Contains(catalog, entry => entry.Path == @"[Disk]\Games\Doom.exe" && entry.Size == 1048576);
         Assert.Contains(catalog, entry => entry.Path == @"[Disk]\Music\Song [Remix].mp3" && entry.Size == 524288);
@@ -168,7 +250,7 @@ public class LegacyScdPluginTests
     [Fact]
     public async Task ReadAsync_ParsesLegacyScdSample()
     {
-        var samplePath = Path.Combine(AppContext.BaseDirectory, "fixtures", "gamez.scd");
+        var samplePath = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Scd", "gamez.scd");
 
         if (!File.Exists(samplePath))
         {
@@ -194,6 +276,7 @@ public class LegacyScdPluginTests
         await plugin.WriteAsync(outputPath, catalog.ToAsyncEnumerable());
 
         var parsed = await ReadRecordsAsync(outputPath);
+        Assert.Equal(4, parsed.Count);
         var first = Assert.Single(parsed, entry => entry.Path == @"[Disk]\Folder\  File.txt");
         Assert.Equal(1200, first.Size);
         Assert.Contains(parsed, entry => entry.Path == @"[Disk]\Readme.md");
@@ -224,7 +307,7 @@ public class LegacyScdPluginTests
     [Fact]
     public async Task ReadThenWriteThenReadAsync_RoundTripsFixtureEntries()
     {
-        var samplePath = Path.Combine(AppContext.BaseDirectory, "fixtures", "gamez.scd");
+        var samplePath = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Scd", "gamez.scd");
 
         if (!File.Exists(samplePath))
         {

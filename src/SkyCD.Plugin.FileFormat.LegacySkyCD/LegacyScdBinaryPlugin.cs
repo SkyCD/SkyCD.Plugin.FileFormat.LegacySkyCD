@@ -9,7 +9,6 @@ using SkyCD.Text.Encodings;
 using SkyCD.SDK.Capabilities.FileFormats;
 using SkyCD.Plugin.FileFormat.LegacySkyCD.Export;
 using SkyCD.Plugin.FileFormat.LegacySkyCD.Parsing;
-using SkyCD.Plugin.FileFormat.LegacySkyCD.Services;
 
 namespace SkyCD.Plugin.FileFormat.LegacySkyCD;
 
@@ -36,6 +35,7 @@ public sealed class LegacyScdBinaryPlugin : IFileWriter
         var request = await LegacyTextDataLoss.BuildRequestAsync(SupportedFormat.FormatId, fileName,
             source.ToAsyncEnumerable(), cancellationToken);
         var items = LegacyTextDataLoss.Assess(request, preservesMediaKind: true).Items.ToList();
+        LegacyTextDataLoss.AddWrittenLosses(items, source, SupportedFormat.FormatId, textFormat: false, cancellationToken);
         var lostMedia = LegacyRowPaths.Build(source)
             .Where(entry => source[entry.SourceIndex].Kind == CatalogRecordKind.Media && !IsMediaRootPath(entry.Path))
             .Select(entry => request.Entries[entry.SourceIndex])
@@ -63,7 +63,6 @@ public sealed class LegacyScdBinaryPlugin : IFileWriter
                 FileFormatDataLossFields.Windows1252Names, affected, sample));
         }
 
-        LegacyTextCatalogService.AddPathLosses(items, source, SupportedFormat.FormatId, cancellationToken);
         return items;
     }
 

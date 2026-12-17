@@ -80,23 +80,8 @@ public sealed class LegacyTextCatalogService
     {
         var source = await records.ToArrayAsync(cancellationToken);
         var request = await LegacyTextDataLoss.BuildRequestAsync(formatId, fileName, source.ToAsyncEnumerable(), cancellationToken);
-        var items = LegacyTextDataLoss.Assess(request, textFormat: true).Items.ToList();
-        AddPathLosses(items, source, formatId, cancellationToken);
+        var items = LegacyTextDataLoss.Assess(request).Items.ToList();
+        LegacyTextDataLoss.AddWrittenLosses(items, source, formatId, textFormat: true, cancellationToken);
         return items;
     }
-
-    internal static void AddPathLosses(List<FileFormatDataLossItem> items, IReadOnlyList<CatalogRecord> records,
-        string formatId, CancellationToken cancellationToken)
-    {
-        var collisions = new LegacyPathCaseCollisions();
-        collisions.AddPart(records, formatId, cancellationToken);
-        items.AddRange(collisions.CreateLossItems());
-        var sizeNames = new LegacySizeNameLoss();
-        sizeNames.AddPart(records, formatId, cancellationToken);
-        if (sizeNames.CreateLossItem() is { } sizeLoss)
-        {
-            items.Add(sizeLoss);
-        }
-    }
-
 }
