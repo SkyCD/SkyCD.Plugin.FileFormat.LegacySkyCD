@@ -51,7 +51,8 @@ Saving a `.scd` catalog:
 - **SkyCD Legacy Text Format** writes the text layout: one entry per line, folders ending in a
   backslash, for example `[Disk]\Games\[1.5 KB] Readme.txt`, stored as UTF-8 text.
 - **SkyCD Legacy Binary Format** writes the old binary layout in Windows-1252. It is a write-only
-  choice; existing binary files load through the text format reader.
+  format choice; existing binary files are still opened through the text format entry, which
+  detects the `# SkyCD File` header and reads them with the binary layout reader.
 - Both formats store entry paths and sizes only. When you choose a save destination, SkyCD shows a
   **Save Loss Warning** listing the catalog data the format would drop and the entry names, sizes
   or characters it cannot keep. Choose **Yes, Save** to continue or **No, Do Not Save** and pick
@@ -75,7 +76,7 @@ Not supported:
   under `.host/SkyCD` (or point the MSBuild property `SkyCDHostRoot` at that checkout);
   restore requires access to the SkyCD GitHub Packages feed. The tests that use the historical
   `gamez.scd` fixture need that host checkout.
-- Build and test: `dotnet build SkyCD.slnx -c Release` and `dotnet test SkyCD.slnx -c Release --no-build`.
+- Build and test: `dotnet build SkyCD.Plugin.FileFormat.LegacySkyCD.slnx -c Release` and `dotnet test SkyCD.Plugin.FileFormat.LegacySkyCD.slnx -c Release --no-build`.
 
 The original Visual Basic implementation remains in Git history and historical releases.
 This repository retains its [MIT license](LICENSE). The extracted SkyCD source is accompanied
