@@ -1,3 +1,4 @@
+using SkyCD.Testing;
 using System;
 using System.IO;
 using System.Linq;
@@ -41,7 +42,7 @@ public sealed class ExceptionCatalogTests
         ];
 
         var exception = await Assert.ThrowsAnyAsync<Exception>(() =>
-            plugin.WriteAsync(files.Output, records.ToAsyncEnumerable()));
+            plugin.WriteAsync(files.Output, new InMemoryCatalogRepository(records)));
 
         var key = ExceptionTranslationKey.FromType(exception.GetType());
         Assert.EndsWith(".legacy_https_dot_segment_exception", key);

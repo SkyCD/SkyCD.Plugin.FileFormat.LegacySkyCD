@@ -1,3 +1,4 @@
+using SkyCD.SDK.Services;
 using System;
 using System.Collections.Generic;
 using SkyCD.SDK.Capabilities.Catalog;
@@ -28,9 +29,10 @@ public sealed class LegacyScdBinaryPlugin : IFileWriter
     public int LegacyFinalSizeProjectionVersion => 1;
 
     public async Task<IReadOnlyList<FileFormatDataLossItem>> AssessDataLossAsync(string fileName,
-        IAsyncEnumerable<CatalogRecord> records,
+        ICatalogReadRepository catalog,
         CancellationToken cancellationToken = default)
     {
+        var records = catalog.ReadDocumentsAsync(cancellationToken);
         var source = await records.ToArrayAsync(cancellationToken);
         var request = await LegacyTextDataLoss.BuildRequestAsync(SupportedFormat.FormatId, fileName,
             source.ToAsyncEnumerable(), cancellationToken);
@@ -73,9 +75,10 @@ public sealed class LegacyScdBinaryPlugin : IFileWriter
                ((root.Length == 2 && char.IsLetter(root[0]) && root[1] == ':') ||
                 (root.StartsWith('[') && root.EndsWith(']')));
     }
-    public async Task<long> WriteAsync(string destinationPath, IAsyncEnumerable<CatalogRecord> records,
+    public async Task<long> WriteAsync(string destinationPath, ICatalogReadRepository repository,
         IReadOnlyDictionary<string, object?>? metadata = null, CancellationToken cancellationToken = default)
     {
+        var records = repository.ReadDocumentsAsync(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         var catalog = await LegacyRowPaths.BuildCatalogAsync(records, textFormat: false, cancellationToken);
         await using var destination = new FileStream(destinationPath, FileMode.CreateNew, FileAccess.Write,
