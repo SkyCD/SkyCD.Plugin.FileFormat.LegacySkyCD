@@ -68,6 +68,10 @@ Not supported:
 - **Characters outside Windows-1252 in binary saves**: the binary format replaces them, and the
   warning lists the affected names.
 
+## License
+
+[MIT](LICENSE). The extracted legacy SkyCD source code retains its original BSD-3-Clause notice, shipped as [LEGACY-NOTICES.txt](LEGACY-NOTICES.txt).
+
 ## Contributing
 
 - Report bugs and request features through [GitHub Issues](https://github.com/SkyCD/SkyCD.Plugin.FileFormat.LegacySkyCD/issues).
@@ -80,4 +84,4 @@ Not supported:
 
 The original Visual Basic implementation remains in Git history and historical releases.
 This repository retains its [MIT license](LICENSE). The extracted SkyCD source is accompanied
-by its [copyright and license notice](THIRD-PARTY-NOTICES.txt).
+by its [copyright and license notice](LEGACY-NOTICES.txt).
