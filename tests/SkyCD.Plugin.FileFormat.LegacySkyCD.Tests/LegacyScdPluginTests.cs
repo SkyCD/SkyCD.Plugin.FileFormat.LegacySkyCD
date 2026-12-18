@@ -168,7 +168,7 @@ public class LegacyScdPluginTests
             ParentId = "not-in-output",
             Path = "/https://example.test/Folder/File.txt",
             Size = 24,
-            Properties = new Dictionary<string, object?> { [KnownPropertyKeys.FullName] = detachedPath }
+            Properties = new SkyCD.SDK.Properties.PropertiesCollection { [KnownPropertyKeys.FullName] = detachedPath }
         };
         var length = await new LegacyScdPlugin().WriteAsync(files.Output, new InMemoryCatalogRepository(new[] { record }));
 
