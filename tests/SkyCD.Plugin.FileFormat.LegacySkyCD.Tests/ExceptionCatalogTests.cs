@@ -21,7 +21,7 @@ public sealed class ExceptionCatalogTests
         _ = new LegacyScdPlugin(registry);
 
         var catalog = Assert.IsType<EmbeddedTranslationCatalog>(registry.Catalog);
-        Assert.Equivalent(new[] { "en", "lt" }, catalog.GetSupportedCultures());
+        Assert.Equivalent(new[] { "en", "lt" }, catalog.SupportedCultures);
         Assert.Contains("invalid_legacy_scd_binary_exception:", catalog.GetCatalog("en"));
         Assert.Contains("invalid_legacy_scd_binary_exception:", catalog.GetCatalog("lt"));
         Assert.Contains("legacy_scd_node_field_limit_exception:", catalog.GetCatalog("en"));
