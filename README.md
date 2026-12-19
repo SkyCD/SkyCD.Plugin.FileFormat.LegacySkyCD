@@ -43,7 +43,8 @@ Opening a `.scd` catalog:
   sizes. A top-level name such as `C:` or `[Disc]` becomes a media (disc) entry, and a line that
   holds an `https://` address becomes a network entry under its host.
 - **Text layout**: one entry per line, folders ending in a backslash and sizes stored as
-  human-readable values such as `[1.5 KB]`. Lines starting with `#` are comments and are skipped.
+  human-readable values such as `[1.5 KB]`. Lines starting with a hash sign are comments and
+  are skipped.
 - **Binary layout**: the node tree of the old binary catalog, decoded from its Windows-1252 strings.
 
 Saving a `.scd` catalog:
