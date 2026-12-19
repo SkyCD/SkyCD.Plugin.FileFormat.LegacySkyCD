@@ -1,4 +1,6 @@
+using SkyCD.Testing;
 using System;
+using SkyCD.SDK.Models;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -22,16 +24,19 @@ internal sealed class LegacyScdTestFiles : IDisposable
         return path;
     }
 
-    public static CatalogRecord PathRecord(string path, long? size = null) =>
-        new(string.Empty, string.Empty, size is null ? CatalogRecordKind.Folder : CatalogRecordKind.File)
+    public static CatalogItem PathRecord(string path, long? size = null) =>
+        new(string.Empty, string.Empty, size is null ? CatalogItemKind.Folder : CatalogItemKind.File)
         {
             Path = path,
             Size = size.GetValueOrDefault()
         };
 
-    public static async Task<IReadOnlyList<CatalogRecord>> ReadRecordsAsync(string path)
+    public static async Task<IReadOnlyList<CatalogItem>> ReadRecordsAsync(string path)
     {
-        var (records, metadata) = new LegacyScdPlugin().ReadAsync(path);
+        using var catalog = new InMemoryCatalogRepository();
+        await new LegacyScdPlugin().ReadAsync(path, catalog);
+        var records = catalog.Items.GetAll();
+        var metadata = catalog.Properties;
         var result = await records.ToArrayAsync();
         Assert.Empty(metadata);
         return result;

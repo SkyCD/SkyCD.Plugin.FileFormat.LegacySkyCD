@@ -1,4 +1,5 @@
 using SkyCD.SDK.Properties;
+using SkyCD.SDK.Models;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -14,10 +15,10 @@ namespace SkyCD.Plugin.FileFormat.LegacySkyCD.Parsing;
 /// </summary>
 internal static class LegacyRowPaths
 {
-    public static async Task<LegacyScdCatalog> BuildCatalogAsync(IAsyncEnumerable<CatalogRecord> records,
+    public static async Task<LegacyScdCatalog> BuildCatalogAsync(IAsyncEnumerable<CatalogItem> records,
         bool textFormat, CancellationToken cancellationToken)
     {
-        var rows = new List<CatalogRecord>();
+        var rows = new List<CatalogItem>();
         await foreach (var record in records.WithCancellation(cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -39,10 +40,10 @@ internal static class LegacyRowPaths
     }
 
     public static List<LegacyRowEntry> Build(
-        IEnumerable<CatalogRecord> rows, bool textFormat = false)
+        IEnumerable<CatalogItem> rows, bool textFormat = false)
     {
         var list = rows.ToList();
-        var byId = new Dictionary<string, CatalogRecord>(System.StringComparer.Ordinal);
+        var byId = new Dictionary<string, CatalogItem>(System.StringComparer.Ordinal);
         foreach (var row in list)
         {
             if (!string.IsNullOrWhiteSpace(row.Id))
@@ -51,11 +52,11 @@ internal static class LegacyRowPaths
             }
         }
 
-        var paths = new Dictionary<CatalogRecord, (string Path, bool HasBlankAncestor)>(ReferenceEqualityComparer.Instance);
-        (string Path, bool HasBlankAncestor) Resolve(CatalogRecord row)
+        var paths = new Dictionary<CatalogItem, (string Path, bool HasBlankAncestor)>(ReferenceEqualityComparer.Instance);
+        (string Path, bool HasBlankAncestor) Resolve(CatalogItem row)
         {
-            var pending = new Stack<CatalogRecord>();
-            var visited = new HashSet<CatalogRecord>(ReferenceEqualityComparer.Instance);
+            var pending = new Stack<CatalogItem>();
+            var visited = new HashSet<CatalogItem>(ReferenceEqualityComparer.Instance);
             var current = row;
             while (!paths.ContainsKey(current))
             {
@@ -122,7 +123,7 @@ internal static class LegacyRowPaths
             var row = list[index];
             var kind = row.Kind;
 
-            var isFolder = kind is CatalogRecordKind.Folder or CatalogRecordKind.Media or CatalogRecordKind.NetworkFolder;
+            var isFolder = kind is CatalogItemKind.Folder or CatalogItemKind.Media or CatalogItemKind.NetworkFolder;
             if (row.Id.Length == 0 && row.Name.Length == 0 && row.Path is { } originalPath)
             {
                 result.Add(new LegacyRowEntry(originalPath, isFolder ? null : row.Size, isFolder)
@@ -131,7 +132,7 @@ internal static class LegacyRowPaths
             }
 
             var (path, hasBlankAncestor) = Resolve(row);
-            var networkUrl = kind == CatalogRecordKind.NetworkFolder && IsHttpsPath(path);
+            var networkUrl = kind == CatalogItemKind.NetworkFolder && IsHttpsPath(path);
             var writeAsResource = textFormat && networkUrl;
             if (isFolder && !networkUrl && !path.EndsWith('\\'))
             {
@@ -170,8 +171,8 @@ internal static class LegacyRowPaths
     private static string FormatLiteralRootName(string name) =>
         IsHttpsPath(name) ? name.TrimEnd().Replace('/', '\\') : name.TrimEnd();
 
-    private static bool IsNetworkRow(CatalogRecord row) =>
-        row.Kind is CatalogRecordKind.NetworkFolder or CatalogRecordKind.NetworkResource;
+    private static bool IsNetworkRow(CatalogItem row) =>
+        row.Kind is CatalogItemKind.NetworkFolder or CatalogItemKind.NetworkResource;
 
 }
 

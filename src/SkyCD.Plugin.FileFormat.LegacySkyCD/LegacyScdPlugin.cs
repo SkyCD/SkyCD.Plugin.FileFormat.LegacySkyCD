@@ -1,4 +1,5 @@
 using SkyCD.SDK.Services;
+using SkyCD.SDK.Models;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -37,13 +38,15 @@ public sealed class LegacyScdPlugin : IFileReader, IFileWriter
     public int LegacyFinalSizeProjectionVersion => 1;
 
     public Task<IReadOnlyList<FileFormatDataLossItem>> AssessDataLossAsync(string fileName,
-        ICatalogReadRepository catalog, CancellationToken cancellationToken = default) =>
-        LegacyTextCatalogService.AssessTextDataLossAsync(SupportedFormat.FormatId, fileName, catalog.ReadDocumentsAsync(cancellationToken), cancellationToken);
+        ICatalog catalog, CancellationToken cancellationToken = default) =>
+        LegacyTextCatalogService.AssessTextDataLossAsync(SupportedFormat.FormatId, fileName, catalog.Items.GetAll(cancellationToken), cancellationToken);
 
-    public FileReadResult ReadAsync(string sourcePath, CancellationToken cancellationToken = default) =>
-        new(ReadRecordsAsync(sourcePath, cancellationToken), ReadOnlyDictionary<string, object?>.Empty);
+    public async Task ReadAsync(string sourcePath, ICatalog catalog, CancellationToken cancellationToken = default)
+    {
+        await catalog.Items.ReplaceAsync(ReadRecordsAsync(sourcePath, cancellationToken), cancellationToken);
+    }
 
-    private static async IAsyncEnumerable<CatalogRecord> ReadRecordsAsync(string sourcePath,
+    private static async IAsyncEnumerable<CatalogItem> ReadRecordsAsync(string sourcePath,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -70,10 +73,10 @@ public sealed class LegacyScdPlugin : IFileReader, IFileWriter
         }
     }
 
-    public async Task<long> WriteAsync(string destinationPath, ICatalogReadRepository catalog,
-        IReadOnlyDictionary<string, object?>? metadata = null, CancellationToken cancellationToken = default)
+    public async Task<long> WriteAsync(string destinationPath, ICatalog catalog,
+        CancellationToken cancellationToken = default)
     {
-        var records = catalog.ReadDocumentsAsync(cancellationToken);
+        var records = catalog.Items.GetAll(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         var entries = await LegacyTextCatalogService.PrepareWriteAsync(records, rejectNullCharacters: true,
             cancellationToken);
