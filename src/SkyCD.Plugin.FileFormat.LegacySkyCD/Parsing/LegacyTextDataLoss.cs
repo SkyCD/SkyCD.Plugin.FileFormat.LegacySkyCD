@@ -1,4 +1,5 @@
 using SkyCD.SDK.Properties;
+using SkyCD.SDK.Models;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -15,7 +16,7 @@ namespace SkyCD.Plugin.FileFormat.LegacySkyCD.Parsing;
 internal static class LegacyTextDataLoss
 {
     internal static async Task<FileFormatDataLossRequest> BuildRequestAsync(string formatId, string fileName,
-        IAsyncEnumerable<CatalogRecord> records,
+        IAsyncEnumerable<CatalogItem> records,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -79,7 +80,7 @@ internal static class LegacyTextDataLoss
         return new FileFormatDataLossAssessment(items);
     }
 
-    internal static void AddWrittenLosses(List<FileFormatDataLossItem> items, IReadOnlyList<CatalogRecord> records,
+    internal static void AddWrittenLosses(List<FileFormatDataLossItem> items, IReadOnlyList<CatalogItem> records,
         string formatId, bool textFormat, CancellationToken cancellationToken)
     {
         var ids = records.Select(record => record.Id).ToHashSet(StringComparer.Ordinal);

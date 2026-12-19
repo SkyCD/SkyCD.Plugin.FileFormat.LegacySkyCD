@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using SkyCD.SDK.Models;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -21,7 +22,7 @@ public sealed class LegacyTextCatalogService
     public const string ServiceKey = "legacy-text-catalog";
 
     /// <summary>Reads catalog records from a text stream owned by the caller.</summary>
-    public async Task<IReadOnlyList<CatalogRecord>> ReadAsync(Stream source, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<CatalogItem>> ReadAsync(Stream source, CancellationToken cancellationToken)
     {
         var entries = await ReadEntriesAsync(source, rejectNullCharacters: false, cancellationToken);
         return LegacyPathTreeBuilder.Build(entries, cancellationToken);
@@ -29,7 +30,7 @@ public sealed class LegacyTextCatalogService
 
     /// <summary>Builds and validates the text entries before the caller creates the destination stream.</summary>
     public Task<IReadOnlyList<(string Path, long? SizeBytes)>> PrepareWriteAsync(
-        IAsyncEnumerable<CatalogRecord> records, CancellationToken cancellationToken) =>
+        IAsyncEnumerable<CatalogItem> records, CancellationToken cancellationToken) =>
         PrepareWriteAsync(records, rejectNullCharacters: false, cancellationToken);
 
     /// <summary>Writes prepared entries to a text stream owned by the caller.</summary>
@@ -39,7 +40,7 @@ public sealed class LegacyTextCatalogService
 
     /// <summary>Reports the losses expected when writing a legacy text catalog.</summary>
     public Task<IReadOnlyList<FileFormatDataLossItem>> AssessDataLossAsync(string formatId, string fileName,
-        IAsyncEnumerable<CatalogRecord> records, CancellationToken cancellationToken) =>
+        IAsyncEnumerable<CatalogItem> records, CancellationToken cancellationToken) =>
         AssessTextDataLossAsync(formatId, fileName, records, cancellationToken);
 
     internal static async Task<List<LegacyCatalogLineEntry>> ReadEntriesAsync(Stream source,
@@ -67,7 +68,7 @@ public sealed class LegacyTextCatalogService
     }
 
     internal static async Task<IReadOnlyList<(string Path, long? SizeBytes)>> PrepareWriteAsync(
-        IAsyncEnumerable<CatalogRecord> records, bool rejectNullCharacters, CancellationToken cancellationToken)
+        IAsyncEnumerable<CatalogItem> records, bool rejectNullCharacters, CancellationToken cancellationToken)
     {
         var catalog = await LegacyRowPaths.BuildCatalogAsync(records, textFormat: true, cancellationToken);
         var entries = catalog.Entries.Select(entry => (entry.Path, entry.SizeBytes)).ToArray();
@@ -76,7 +77,7 @@ public sealed class LegacyTextCatalogService
     }
 
     internal static async Task<IReadOnlyList<FileFormatDataLossItem>> AssessTextDataLossAsync(string formatId,
-        string fileName, IAsyncEnumerable<CatalogRecord> records, CancellationToken cancellationToken)
+        string fileName, IAsyncEnumerable<CatalogItem> records, CancellationToken cancellationToken)
     {
         var source = await records.ToArrayAsync(cancellationToken);
         var request = await LegacyTextDataLoss.BuildRequestAsync(formatId, fileName, source.ToAsyncEnumerable(), cancellationToken);

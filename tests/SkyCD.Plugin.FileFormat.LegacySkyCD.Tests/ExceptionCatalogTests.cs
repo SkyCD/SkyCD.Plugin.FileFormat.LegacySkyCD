@@ -1,4 +1,5 @@
 using SkyCD.Testing;
+using SkyCD.SDK.Models;
 using System;
 using System.IO;
 using System.Linq;
@@ -35,10 +36,10 @@ public sealed class ExceptionCatalogTests
         var registry = new RecordingRegistry();
         var plugin = new LegacyScdPlugin(registry);
         using var files = new LegacyScdTestFiles();
-        CatalogRecord[] records =
+        CatalogItem[] records =
         [
-            new("root", "https://example.test/", CatalogRecordKind.NetworkFolder),
-            new("entry", segment, CatalogRecordKind.File) { ParentId = "root" }
+            new("root", "https://example.test/", CatalogItemKind.NetworkFolder),
+            new("entry", segment, CatalogItemKind.File) { ParentId = "root" }
         ];
 
         var exception = await Assert.ThrowsAnyAsync<Exception>(() =>

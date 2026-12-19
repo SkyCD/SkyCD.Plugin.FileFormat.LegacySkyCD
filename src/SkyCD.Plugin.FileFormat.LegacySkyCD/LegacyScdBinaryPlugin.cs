@@ -1,4 +1,5 @@
 using SkyCD.SDK.Services;
+using SkyCD.SDK.Models;
 using System;
 using System.Collections.Generic;
 using SkyCD.SDK.Capabilities.Catalog;
@@ -29,17 +30,17 @@ public sealed class LegacyScdBinaryPlugin : IFileWriter
     public int LegacyFinalSizeProjectionVersion => 1;
 
     public async Task<IReadOnlyList<FileFormatDataLossItem>> AssessDataLossAsync(string fileName,
-        ICatalogReadRepository catalog,
+        ICatalog catalog,
         CancellationToken cancellationToken = default)
     {
-        var records = catalog.ReadDocumentsAsync(cancellationToken);
+        var records = catalog.Items.GetAll(cancellationToken);
         var source = await records.ToArrayAsync(cancellationToken);
         var request = await LegacyTextDataLoss.BuildRequestAsync(SupportedFormat.FormatId, fileName,
             source.ToAsyncEnumerable(), cancellationToken);
         var items = LegacyTextDataLoss.Assess(request, preservesMediaKind: true).Items.ToList();
         LegacyTextDataLoss.AddWrittenLosses(items, source, SupportedFormat.FormatId, textFormat: false, cancellationToken);
         var lostMedia = LegacyRowPaths.Build(source)
-            .Where(entry => source[entry.SourceIndex].Kind == CatalogRecordKind.Media && !IsMediaRootPath(entry.Path))
+            .Where(entry => source[entry.SourceIndex].Kind == CatalogItemKind.Media && !IsMediaRootPath(entry.Path))
             .Select(entry => request.Entries[entry.SourceIndex])
             .ToArray();
         items.AddRange(FileFormatDataLossAssessmentBuilder.AssessEntries(request with { Entries = lostMedia },
@@ -75,10 +76,10 @@ public sealed class LegacyScdBinaryPlugin : IFileWriter
                ((root.Length == 2 && char.IsLetter(root[0]) && root[1] == ':') ||
                 (root.StartsWith('[') && root.EndsWith(']')));
     }
-    public async Task<long> WriteAsync(string destinationPath, ICatalogReadRepository repository,
-        IReadOnlyDictionary<string, object?>? metadata = null, CancellationToken cancellationToken = default)
+    public async Task<long> WriteAsync(string destinationPath, ICatalog repository,
+        CancellationToken cancellationToken = default)
     {
-        var records = repository.ReadDocumentsAsync(cancellationToken);
+        var records = repository.Items.GetAll(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         var catalog = await LegacyRowPaths.BuildCatalogAsync(records, textFormat: false, cancellationToken);
         await using var destination = new FileStream(destinationPath, FileMode.CreateNew, FileAccess.Write,

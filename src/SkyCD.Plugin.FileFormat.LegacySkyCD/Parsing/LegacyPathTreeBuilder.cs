@@ -1,4 +1,5 @@
 using System;
+using SkyCD.SDK.Models;
 using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
@@ -10,10 +11,10 @@ namespace SkyCD.Plugin.FileFormat.LegacySkyCD.Parsing;
 
 internal static class LegacyPathTreeBuilder
 {
-    internal static IReadOnlyList<CatalogRecord> Build(IEnumerable<LegacyCatalogLineEntry> paths,
+    internal static IReadOnlyList<CatalogItem> Build(IEnumerable<LegacyCatalogLineEntry> paths,
         CancellationToken cancellationToken)
     {
-        var records = new Dictionary<string, CatalogRecord>(StringComparer.Ordinal);
+        var records = new Dictionary<string, CatalogItem>(StringComparer.Ordinal);
         foreach (var entry in paths.OrderBy(entry => IsHttps(entry.Path, out _) ? 0 : 1)
                      .ThenBy(entry => entry.Path, StringComparer.OrdinalIgnoreCase))
         {
@@ -22,9 +23,9 @@ internal static class LegacyPathTreeBuilder
             if (IsHttps(path, out var uri))
             {
                 var domainId = Id("library", uri!.Host, ignoreCase: true);
-                records.TryAdd(domainId, new CatalogRecord(domainId, uri.Host, CatalogRecordKind.NetworkFolder));
+                records.TryAdd(domainId, new CatalogItem(domainId, uri.Host, CatalogItemKind.NetworkFolder));
                 var resourceId = Id(domainId, uri.AbsoluteUri, ignoreCase: false);
-                records.TryAdd(resourceId, new CatalogRecord(resourceId, path, CatalogRecordKind.NetworkResource)
+                records.TryAdd(resourceId, new CatalogItem(resourceId, path, CatalogItemKind.NetworkResource)
                 {
                     ParentId = domainId,
                     Path = path,
@@ -44,9 +45,9 @@ internal static class LegacyPathTreeBuilder
                     var isLast = index == parts.Length - 1;
                     var media = index == 0 && ((name.Length == 2 && char.IsLetter(name[0]) && name[1] == ':') ||
                         (name.StartsWith('[') && name.EndsWith(']')));
-                    var kind = isLast && !entry.IsDirectory ? CatalogRecordKind.File :
-                        media ? CatalogRecordKind.Media : CatalogRecordKind.Folder;
-                    records[id] = new CatalogRecord(id, name, kind)
+                    var kind = isLast && !entry.IsDirectory ? CatalogItemKind.File :
+                        media ? CatalogItemKind.Media : CatalogItemKind.Folder;
+                    records[id] = new CatalogItem(id, name, kind)
                     {
                         ParentId = index == 0 ? null : parentId,
                         Path = isLast ? path : string.Join('\\', parts.Take(index + 1)),
