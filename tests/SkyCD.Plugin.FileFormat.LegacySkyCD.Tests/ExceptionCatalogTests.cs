@@ -1,12 +1,11 @@
 using SkyCD.Testing;
-using SkyCD.SDK.Models;
+using SkyCD.SDK.Database.Catalog.Items;
 using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using SkyCD.LegacyFormats.Tests;
-using SkyCD.SDK.Capabilities.Catalog;
-using SkyCD.SDK.Services;
+
 using SkyCD.SDK.Localization;
 using Xunit;
 
@@ -59,7 +58,7 @@ public sealed class ExceptionCatalogTests
 
         public void RegisterCatalog(EmbeddedTranslationCatalog catalog) => Catalog = catalog;
 
-        public System.Collections.Generic.IReadOnlyList<SkyCD.SDK.Capabilities.AutoTranslation.ConfiguredAutomaticTranslator>
+        public System.Collections.Generic.IReadOnlyList<SkyCD.SDK.Localization.AutomaticTranslation.ConfiguredAutomaticTranslator>
             ConfiguredAutomaticTranslators => [];
 
         public System.Threading.Tasks.Task<string> DoAutomaticTranslatationAsync(string serviceId, string text,

@@ -1,5 +1,6 @@
+using SkyCD.SDK.FileFormats.DataLoss;
 using System.Collections.Generic;
-using SkyCD.SDK.Models;
+using SkyCD.SDK.Database.Catalog.Items;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -9,8 +10,8 @@ using SkyCD.Plugin.FileFormat.LegacySkyCD.Exceptions;
 using SkyCD.Plugin.FileFormat.LegacySkyCD.Export;
 using SkyCD.Plugin.FileFormat.LegacySkyCD.Parsing;
 using SkyCD.SDK.Attributes;
-using SkyCD.SDK.Capabilities.Catalog;
-using SkyCD.SDK.Capabilities.FileFormats;
+
+
 
 namespace SkyCD.Plugin.FileFormat.LegacySkyCD.Services;
 
@@ -39,7 +40,7 @@ public sealed class LegacyTextCatalogService
         LegacyCatalogWriter.WriteAllAsync(destination, entries, cancellationToken);
 
     /// <summary>Reports the losses expected when writing a legacy text catalog.</summary>
-    public Task<IReadOnlyList<FileFormatDataLossItem>> AssessDataLossAsync(string formatId, string fileName,
+    public Task<FileFormatDataLossCollection> AssessDataLossAsync(string formatId, string fileName,
         IAsyncEnumerable<CatalogItem> records, CancellationToken cancellationToken) =>
         AssessTextDataLossAsync(formatId, fileName, records, cancellationToken);
 
@@ -76,12 +77,10 @@ public sealed class LegacyTextCatalogService
         return entries;
     }
 
-    internal static async Task<IReadOnlyList<FileFormatDataLossItem>> AssessTextDataLossAsync(string formatId,
+    internal static async Task<FileFormatDataLossCollection> AssessTextDataLossAsync(string formatId,
         string fileName, IAsyncEnumerable<CatalogItem> records, CancellationToken cancellationToken)
     {
-        var source = await records.ToArrayAsync(cancellationToken);
-        var request = await LegacyTextDataLoss.BuildRequestAsync(formatId, fileName, source.ToAsyncEnumerable(), cancellationToken);
-        var items = LegacyTextDataLoss.Assess(request).Items.ToList();
+        var (items, source) = await LegacyTextDataLoss.AssessAsync(records, formatId, preservesMediaKind: false, cancellationToken);
         LegacyTextDataLoss.AddWrittenLosses(items, source, formatId, textFormat: true, cancellationToken);
         return items;
     }

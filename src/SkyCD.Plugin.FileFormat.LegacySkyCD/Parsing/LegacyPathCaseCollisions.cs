@@ -3,20 +3,16 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
-using SkyCD.SDK.Capabilities.FileFormats;
+using SkyCD.SDK.FileFormats.DataLoss;
 
 namespace SkyCD.Plugin.FileFormat.LegacySkyCD.Parsing;
 
 internal sealed class LegacyPathCaseCollisions
 {
-    private int blankAncestorAffected;
-    private string? blankAncestorSample;
-    private int affected;
-    private string? sample;
-    private int normalizedAffected;
-    private string? normalizedSample;
-    private int fileFolderAffected;
-    private string? fileFolderSample;
+    private long blankAncestorAffected;
+    private long affected;
+    private long normalizedAffected;
+    private long fileFolderAffected;
 
     internal static bool SupportsFormat(string formatId) =>
         formatId.ToLowerInvariant() is "legacy-scd" or "legacy-cscd" or "legacy-scd-binary";
@@ -39,7 +35,6 @@ internal sealed class LegacyPathCaseCollisions
         {
             cancellationToken.ThrowIfCancellationRequested();
             blankAncestorAffected++;
-            blankAncestorSample ??= row.Path.TrimEnd('\\');
         }
 
         var byComponent = new Dictionary<(PathNode? Parent, string FoldedName), PathNode>();
@@ -68,7 +63,6 @@ internal sealed class LegacyPathCaseCollisions
                 else if (!string.Equals(node.Spelling, spelling, StringComparison.Ordinal))
                 {
                     node.IsAliased = true;
-                    sample ??= $"{node.Spelling} / {spelling}";
                 }
 
                 parent = node;
@@ -103,13 +97,12 @@ internal sealed class LegacyPathCaseCollisions
         }
 
         var normalizedSources = new HashSet<int>();
-        foreach (var (terminal, sources) in exactTerminals)
+        foreach (var sources in exactTerminals.Values)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (sources.Count > 1)
             {
                 normalizedSources.UnionWith(sources);
-                normalizedSample ??= terminal.Spelling;
             }
         }
 
@@ -117,10 +110,9 @@ internal sealed class LegacyPathCaseCollisions
         foreach (var leaf in leaves)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (leaf.Node.HasChildren && leaf.FilePath is { } filePath &&
-                fileFolderSources.Add(leaf.SourceIndex))
+            if (leaf.Node.HasChildren && leaf.FilePath is not null)
             {
-                fileFolderSample ??= filePath;
+                fileFolderSources.Add(leaf.SourceIndex);
             }
         }
 
@@ -130,33 +122,13 @@ internal sealed class LegacyPathCaseCollisions
             .Select(leaf => leaf.SourceIndex).Distinct().Count();
     }
 
-    public IReadOnlyList<FileFormatDataLossItem> CreateLossItems()
+    public FileFormatDataLossCollection CreateLossItems()
     {
-        var items = new List<FileFormatDataLossItem>();
-        if (affected > 0)
-        {
-            items.Add(new FileFormatDataLossItem(FileFormatDataLossCategories.Entries,
-                LegacyCaseLossNames.PathCaseCollision, affected, sample));
-        }
-
-        if (normalizedAffected > 0)
-        {
-            items.Add(new FileFormatDataLossItem(FileFormatDataLossCategories.Entries,
-                LegacyCaseLossNames.NormalizedPathCollision, normalizedAffected, normalizedSample));
-        }
-
-        if (fileFolderAffected > 0)
-        {
-            items.Add(new FileFormatDataLossItem(FileFormatDataLossCategories.Entries,
-                LegacyCaseLossNames.FileFolderConflict, fileFolderAffected, fileFolderSample));
-        }
-
-        if (blankAncestorAffected > 0)
-        {
-            items.Add(new FileFormatDataLossItem(FileFormatDataLossCategories.Entries,
-                LegacyCaseLossNames.BlankAncestor, blankAncestorAffected, blankAncestorSample));
-        }
-
+        var items = new FileFormatDataLossCollection();
+        if (affected > 0) items.Add(LegacyLossReasons.PathCaseCollision, affected);
+        if (normalizedAffected > 0) items.Add(LegacyLossReasons.NormalizedPathCollision, normalizedAffected);
+        if (fileFolderAffected > 0) items.Add(LegacyLossReasons.FileFolderConflict, fileFolderAffected);
+        if (blankAncestorAffected > 0) items.Add(LegacyLossReasons.BlankAncestor, blankAncestorAffected);
         return items;
     }
 
