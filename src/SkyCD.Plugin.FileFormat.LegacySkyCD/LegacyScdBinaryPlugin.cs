@@ -20,12 +20,6 @@ namespace SkyCD.Plugin.FileFormat.LegacySkyCD;
 /// <summary>Exports SCD catalogs using the VB6 binary layout.</summary>
 public sealed class LegacyScdBinaryPlugin : IFileWriterCapability
 {
-    public LegacyScdBinaryPlugin(SkyCD.SDK.Localization.ITranslationService? registry = null)
-    {
-        registry?.RegisterCatalog(new SkyCD.SDK.Localization.EmbeddedTranslationCatalog(typeof(LegacyScdBinaryPlugin).Assembly,
-            "SkyCD.Plugin.FileFormat.LegacySkyCD.Translations."));
-    }
-
     public FileFormatDescriptor SupportedFormat =>
         new(
             FormatId: "legacy-scd-binary",
