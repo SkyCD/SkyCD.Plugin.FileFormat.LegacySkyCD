@@ -40,9 +40,13 @@ public sealed class LegacyScdPlugin : IFileReaderCapability, IFileWriterCapabili
     /// <summary>Version of the desktop final-row size projection supported by this writer.</summary>
     public int LegacyFinalSizeProjectionVersion => 1;
 
-    public Task<FileFormatDataLossCollection> AssessDataLossAsync(string fileName,
-        ICatalog catalog, CancellationToken cancellationToken = default) =>
-        LegacyTextCatalogService.AssessTextDataLossAsync(SupportedFormat.FormatId, fileName, catalog.Items.GetAll(cancellationToken), cancellationToken);
+    public async Task<FileFormatDataLossCollection> AssessDataLossAsync(string fileName,
+        ICatalog catalog, CancellationToken cancellationToken = default)
+    {
+        var loss = await LegacyTextCatalogService.AssessTextDataLossAsync(SupportedFormat.FormatId, fileName, catalog.Items.GetAll(cancellationToken), cancellationToken);
+        loss.Add(FileFormatDataLossCategories.CatalogMetadata, catalog.Properties.Count);
+        return loss;
+    }
 
     public async Task ReadAsync(string sourcePath, ICatalog catalog, CancellationToken cancellationToken = default)
     {

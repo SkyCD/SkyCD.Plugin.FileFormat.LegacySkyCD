@@ -54,6 +54,7 @@ public sealed class LegacyScdBinaryPlugin : IFileWriterCapability
                 items.Add(LegacyLossReasons.BinaryNameEncoding);
         }
 
+        items.Add(FileFormatDataLossCategories.CatalogMetadata, catalog.Properties.Count);
         return items;
     }
 
