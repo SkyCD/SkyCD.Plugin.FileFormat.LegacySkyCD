@@ -1,15 +1,15 @@
 using SkyCD.Testing;
-using SkyCD.SDK.Models;
+using SkyCD.SDK.Database.Catalog.Items;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using SkyCD.SDK.Capabilities.FileFormats;
+using SkyCD.SDK.FileFormats.DataLoss;
 using SkyCD.SDK.Localization;
 using SkyCD.Plugin.FileFormat.LegacySkyCD;
 using Xunit;
-using SkyCD.SDK.Capabilities.Catalog;
+
 using static SkyCD.LegacyFormats.Tests.LegacyScdTestFiles;
 
 namespace SkyCD.LegacyFormats.Tests;
@@ -131,11 +131,7 @@ public sealed class LegacyScdBinaryTests
         var plugin = new LegacyScdBinaryPlugin();
 
         var losses = await plugin.AssessDataLossAsync(files.Output, new InMemoryCatalogRepository(records));
-        var names = Assert.Single(losses, item => item.Name == FileFormatDataLossFields.Windows1252Names);
-        Assert.Equal(FileFormatDataLossCategories.Entries, names.Category);
-        Assert.Equal(2, names.AffectedCount);
-        var samplePrefix = records[0].Name + " → ";
-        Assert.StartsWith(samplePrefix, names.Sample);
+        Assert.Equal(2, losses["plugins.fileformat.legacyskycd.data_loss.binary_name_encoding"]);
 
         await plugin.WriteAsync(files.Output, new InMemoryCatalogRepository(records));
         var paths = (await ReadRecordsAsync(files.Output)).Select(record => record.Path).ToArray();
@@ -143,9 +139,9 @@ public sealed class LegacyScdBinaryTests
         Assert.DoesNotContain(records[0].Name, paths);
         Assert.DoesNotContain(records[1].Name, paths);
         Assert.Contains(records[2].Name, paths);
-        Assert.Contains(names.Sample![samplePrefix.Length..], paths);
+        Assert.Contains(System.Text.CodePagesEncodingProvider.Instance.GetEncoding(1252)!.GetString(System.Text.CodePagesEncodingProvider.Instance.GetEncoding(1252)!.GetBytes(records[0].Name)), paths);
         var textLosses = await new LegacyScdPlugin().AssessDataLossAsync(files.Output, new InMemoryCatalogRepository(records));
-        Assert.DoesNotContain(textLosses, item => item.Name == FileFormatDataLossFields.Windows1252Names);
+        Assert.False(textLosses.ContainsKey("plugins.fileformat.legacyskycd.data_loss.binary_name_encoding"));
     }
 
     [Fact]
@@ -159,8 +155,7 @@ public sealed class LegacyScdBinaryTests
             new("plain-media", "Plain", CatalogItemKind.Media)
         ];
         var loss = await new LegacyScdBinaryPlugin().AssessDataLossAsync("catalog.scd", new InMemoryCatalogRepository(rows));
-        var kind = Assert.Single(loss, item => item.Name == FileFormatDataLossFields.Kind);
-        Assert.Equal(2, kind.AffectedCount);
+        Assert.Equal(2, loss[FileFormatDataLossCategories.EntryKinds]);
     }
     private static List<(string Parent, string Key, string Text)> DecodeHistoricalNodes(byte[] bytes)
     {

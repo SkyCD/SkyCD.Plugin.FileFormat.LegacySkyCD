@@ -1,22 +1,31 @@
-using SkyCD.SDK.Services;
-using SkyCD.SDK.Models;
+
+using SkyCD.SDK.Database.Catalog;
+using SkyCD.SDK.Database.Catalog.Items;
 using System;
 using System.Collections.Generic;
-using SkyCD.SDK.Capabilities.Catalog;
+
 using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using SkyCD.Text.Encodings;
-using SkyCD.SDK.Capabilities.FileFormats;
+using SkyCD.SDK.FileFormats;
+using SkyCD.SDK.FileFormats.DataLoss;
+using SkyCD.SDK.FileFormats.Writing;
 using SkyCD.Plugin.FileFormat.LegacySkyCD.Export;
 using SkyCD.Plugin.FileFormat.LegacySkyCD.Parsing;
 
 namespace SkyCD.Plugin.FileFormat.LegacySkyCD;
 
 /// <summary>Exports SCD catalogs using the VB6 binary layout.</summary>
-public sealed class LegacyScdBinaryPlugin : IFileWriter
+public sealed class LegacyScdBinaryPlugin : IFileWriterCapability
 {
+    public LegacyScdBinaryPlugin(SkyCD.SDK.Localization.ITranslationService? registry = null)
+    {
+        registry?.RegisterCatalog(new SkyCD.SDK.Localization.EmbeddedTranslationCatalog(typeof(LegacyScdBinaryPlugin).Assembly,
+            "SkyCD.Plugin.FileFormat.LegacySkyCD.Translations."));
+    }
+
     public FileFormatDescriptor SupportedFormat =>
         new(
             FormatId: "legacy-scd-binary",
@@ -29,41 +38,26 @@ public sealed class LegacyScdBinaryPlugin : IFileWriter
     /// <summary>Version of the desktop final-row size projection supported by this writer.</summary>
     public int LegacyFinalSizeProjectionVersion => 1;
 
-    public async Task<IReadOnlyList<FileFormatDataLossItem>> AssessDataLossAsync(string fileName,
+    public async Task<FileFormatDataLossCollection> AssessDataLossAsync(string fileName,
         ICatalog catalog,
         CancellationToken cancellationToken = default)
     {
-        var records = catalog.Items.GetAll(cancellationToken);
-        var source = await records.ToArrayAsync(cancellationToken);
-        var request = await LegacyTextDataLoss.BuildRequestAsync(SupportedFormat.FormatId, fileName,
-            source.ToAsyncEnumerable(), cancellationToken);
-        var items = LegacyTextDataLoss.Assess(request, preservesMediaKind: true).Items.ToList();
+        var (items, source) = await LegacyTextDataLoss.AssessAsync(catalog.Items.GetAll(cancellationToken),
+            SupportedFormat.FormatId, preservesMediaKind: true, cancellationToken);
         LegacyTextDataLoss.AddWrittenLosses(items, source, SupportedFormat.FormatId, textFormat: false, cancellationToken);
-        var lostMedia = LegacyRowPaths.Build(source)
-            .Where(entry => source[entry.SourceIndex].Kind == CatalogItemKind.Media && !IsMediaRootPath(entry.Path))
-            .Select(entry => request.Entries[entry.SourceIndex])
-            .ToArray();
-        items.AddRange(FileFormatDataLossAssessmentBuilder.AssessEntries(request with { Entries = lostMedia },
-            FileFormatEntryFieldSupport.All & ~FileFormatEntryFieldSupport.Kind));
-        var encoding = LegacyEncoding.Windows1252;
-        var affected = 0;
-        string? sample = null;
-        foreach (var entry in request.Entries)
+        foreach (var entry in LegacyRowPaths.Build(source))
         {
-            var encodedName = encoding.GetString(encoding.GetBytes(entry.Name));
-            if (string.Equals(entry.Name, encodedName, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            affected++;
-            sample ??= $"{entry.Name} → {encodedName}";
+            cancellationToken.ThrowIfCancellationRequested();
+            if (source[entry.SourceIndex].Kind == CatalogItemKind.Media && !IsMediaRootPath(entry.Path))
+                items.Add(FileFormatDataLossCategories.EntryKinds);
         }
 
-        if (affected > 0)
+        var encoding = LegacyEncoding.Windows1252;
+        foreach (var entry in source)
         {
-            items.Add(new FileFormatDataLossItem(FileFormatDataLossCategories.Entries,
-                FileFormatDataLossFields.Windows1252Names, affected, sample));
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!string.Equals(entry.Name, encoding.GetString(encoding.GetBytes(entry.Name)), StringComparison.Ordinal))
+                items.Add(LegacyLossReasons.BinaryNameEncoding);
         }
 
         return items;

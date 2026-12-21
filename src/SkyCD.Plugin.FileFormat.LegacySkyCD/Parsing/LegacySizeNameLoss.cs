@@ -5,14 +5,13 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using SkyCD.Text.Encodings;
-using SkyCD.SDK.Capabilities.FileFormats;
+using SkyCD.SDK.FileFormats.DataLoss;
 
 namespace SkyCD.Plugin.FileFormat.LegacySkyCD.Parsing;
 
 internal sealed class LegacySizeNameLoss
 {
-    private int affected;
-    private string? sample;
+    private long affected;
 
     public void AddPart(IReadOnlyList<LegacyRowEntry> projected, string formatId,
         CancellationToken cancellationToken)
@@ -21,7 +20,6 @@ internal sealed class LegacySizeNameLoss
         {
             var affectedOwners = new HashSet<int>();
             var sourceLines = new Dictionary<int, IReadOnlyList<string>>();
-            string? partSample = null;
             foreach (var decoded in LegacyDecodedPaths.Read(projected, formatId, cancellationToken))
             {
                 if (decoded.SourceIndex is not { } index)
@@ -44,25 +42,20 @@ internal sealed class LegacySizeNameLoss
 
                 var lineIndex = decoded.LineIndex ?? 0;
                 var originalLine = binary ? original : lineIndex < sourceLines[index].Count ? sourceLines[index][lineIndex] : null;
-                if ((decoded.GeneratedSizePrefixRetained ||
-                     (originalLine is not null && ChangesSizePrefix(originalLine, decoded.Path))) && affectedOwners.Add(index))
+                if (decoded.GeneratedSizePrefixRetained ||
+                    (originalLine is not null && ChangesSizePrefix(originalLine, decoded.Path)))
                 {
-                    partSample ??= $"{DisplayPath(original)} → {DisplayPath(decoded.Path)}";
+                    affectedOwners.Add(index);
                 }
             }
 
             affected += affectedOwners.Count;
-            sample ??= partSample;
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException)
         {
             // The writer reports invalid hierarchies and encodings separately.
         }
     }
-
-    private static string DisplayPath(string path) => path.TrimEnd('\\')
-        .Replace("\r", "\\r", StringComparison.Ordinal)
-        .Replace("\n", "\\n", StringComparison.Ordinal);
 
     private static IReadOnlyList<string> ReadLines(string value)
     {
@@ -76,9 +69,10 @@ internal sealed class LegacySizeNameLoss
         return lines;
     }
 
-    public FileFormatDataLossItem? CreateLossItem() => affected == 0 ? null :
-        new FileFormatDataLossItem(FileFormatDataLossCategories.Entries,
-            LegacyCaseLossNames.SizeShapedPath, affected, sample);
+    public void AddLoss(FileFormatDataLossCollection losses)
+    {
+        if (affected > 0) losses.Add(LegacyLossReasons.SizeShapedPath, affected);
+    }
 
     private static bool ChangesSizePrefix(string original, string decoded)
     {

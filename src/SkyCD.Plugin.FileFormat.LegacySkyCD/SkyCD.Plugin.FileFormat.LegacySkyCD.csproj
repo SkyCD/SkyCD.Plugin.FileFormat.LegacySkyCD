@@ -17,7 +17,7 @@
         <Nullable>enable</Nullable>
         <Company>SkyCD</Company>
         <Authors>SkyCD</Authors>
-        <Version>3.0.0-alpha.16</Version>
+        <Version>3.0.0-alpha.17</Version>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <PackageLicenseFile>LICENSE</PackageLicenseFile>
         <PackageProjectUrl>https://github.com/SkyCD/SkyCD.Plugin.FileFormat.LegacySkyCD</PackageProjectUrl>

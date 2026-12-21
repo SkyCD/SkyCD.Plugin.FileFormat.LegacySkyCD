@@ -1,5 +1,5 @@
-using SkyCD.SDK.Properties;
-using SkyCD.SDK.Models;
+using SkyCD.SDK.Database.Catalog.Properties;
+using SkyCD.SDK.Database.Catalog.Items;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -7,80 +7,43 @@ using System.Globalization;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using SkyCD.SDK.Capabilities.Catalog;
+
 using SkyCD.Plugin.FileFormat.LegacySkyCD.Models;
-using SkyCD.SDK.Capabilities.FileFormats;
+using SkyCD.SDK.FileFormats.DataLoss;
 
 namespace SkyCD.Plugin.FileFormat.LegacySkyCD.Parsing;
 
 internal static class LegacyTextDataLoss
 {
-    internal static async Task<FileFormatDataLossRequest> BuildRequestAsync(string formatId, string fileName,
-        IAsyncEnumerable<CatalogItem> records,
-        CancellationToken cancellationToken)
+    // Perform field loss counting while reading the source and keep only the path and hierarchy
+    // fields needed for the format-specific path reconstruction and collision analysis.
+    internal static async Task<(FileFormatDataLossCollection Loss, List<CatalogItem> Paths)> AssessAsync(
+        IAsyncEnumerable<CatalogItem> records, string formatId, bool preservesMediaKind, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        var entries = new List<FileFormatDataLossEntry>();
+        formatId = formatId.ToLowerInvariant();
+        var loss = new FileFormatDataLossCollection();
+        var paths = new List<CatalogItem>();
         await foreach (var record in records.WithCancellation(cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var properties = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-            foreach (var (key, value) in record.Properties)
-            {
-                if (value is not null && (key != KnownPropertyKeys.FullName ||
-                    LegacyRowPaths.GetSourceHttpsPath(value) is null))
-                {
-                    properties.TryAdd(key, GetPropertyText(value));
-                }
-            }
+            loss.Add(FileFormatDataLossCategories.EntryIds);
+            if (!string.IsNullOrWhiteSpace(record.Status)) loss.Add(FileFormatDataLossCategories.EntryStatuses);
+            var propertyCount = record.Properties.LongCount(pair => pair.Value is not null &&
+                (pair.Key != KnownPropertyKeys.FullName || LegacyRowPaths.GetSourceHttpsPath(pair.Value) is null));
+            if (propertyCount > 0) loss.Add(FileFormatDataLossCategories.EntryProperties, propertyCount);
+            if (LosesName(record, formatId)) loss.Add(LegacyLossReasons.ReservedPathSyntax);
+            if (LegacyRowPaths.IsNetworkKind(record.Kind.ToString())) loss.Add(LegacyLossReasons.NetworkKinds);
+            if (!preservesMediaKind && record.Kind == CatalogItemKind.Media) loss.Add(FileFormatDataLossCategories.EntryKinds);
 
-            entries.Add(new FileFormatDataLossEntry(record.Id, record.ParentId, record.Name, record.Kind.ToString(),
-                record.Size, record.Status, properties)
-            { ContentsState = record.ContentsState.ToString() });
+            var sourceName = record.Properties.GetValueOrDefault(KnownPropertyKeys.FullName);
+            var pathProperties = new PropertiesCollection();
+            if (sourceName is not null) pathProperties[KnownPropertyKeys.FullName] = sourceName;
+            paths.Add(record with { Properties = pathProperties });
         }
-
-        return new FileFormatDataLossRequest(formatId, fileName, entries, [],
-            CultureInfo.CurrentUICulture.Name);
+        return (loss, paths);
     }
 
-    private static string? GetPropertyText(object value)
-    {
-        if (value is JsonElement { ValueKind: JsonValueKind.String } element)
-        {
-            try
-            {
-                return element.GetString();
-            }
-            catch (InvalidOperationException)
-            {
-                return element.GetRawText();
-            }
-        }
-
-        return value.ToString();
-    }
-
-    internal static FileFormatDataLossAssessment Assess(
-        FileFormatDataLossRequest request, bool preservesMediaKind = false)
-    {
-        var fieldLosses = FileFormatDataLossAssessmentBuilder.AssessEntries(request,
-            FileFormatEntryFieldSupport.Kind | FileFormatEntryFieldSupport.Size | FileFormatEntryFieldSupport.ParentId);
-        var items = fieldLosses.ToList();
-        AddNameLoss(request, items);
-        AddLoss(request, items, FileFormatDataLossFields.LegacyNetworkKinds, entry => LegacyRowPaths.IsNetworkKind(entry.Kind));
-        if (!preservesMediaKind)
-        {
-            var mediaEntries = request.Entries
-                .Where(entry => string.Equals(entry.Kind, "Media", StringComparison.OrdinalIgnoreCase))
-                .ToArray();
-            items.AddRange(FileFormatDataLossAssessmentBuilder.AssessEntries(
-                request with { Entries = mediaEntries },
-                FileFormatEntryFieldSupport.All & ~FileFormatEntryFieldSupport.Kind));
-        }
-        return new FileFormatDataLossAssessment(items);
-    }
-
-    internal static void AddWrittenLosses(List<FileFormatDataLossItem> items, IReadOnlyList<CatalogItem> records,
+    internal static void AddWrittenLosses(FileFormatDataLossCollection items, IReadOnlyList<CatalogItem> records,
         string formatId, bool textFormat, CancellationToken cancellationToken)
     {
         var ids = records.Select(record => record.Id).ToHashSet(StringComparer.Ordinal);
@@ -91,7 +54,7 @@ internal static class LegacyTextDataLoss
                 LegacyRowPaths.GetSourceHttpsPath(record.Name) is null));
         if (detached > 0)
         {
-            items.Add(new(FileFormatDataLossCategories.Entries, FileFormatDataLossFields.ParentId, detached));
+            items.Add(FileFormatDataLossCategories.EntryParentIds, detached);
         }
 
         var projected = LegacyRowPaths.Build(records, textFormat);
@@ -100,15 +63,10 @@ internal static class LegacyTextDataLoss
         items.AddRange(collisions.CreateLossItems());
         var sizeNames = new LegacySizeNameLoss();
         sizeNames.AddPart(projected, formatId, cancellationToken);
-        if (sizeNames.CreateLossItem() is { } sizeLoss)
-        {
-            items.Add(sizeLoss);
-        }
+        sizeNames.AddLoss(items);
 
-        var directorySizes = 0;
-        var precisionSizes = 0;
-        string? directorySample = null;
-        string? precisionSample = null;
+        long directorySizes = 0;
+        long precisionSizes = 0;
         foreach (var row in projected)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -116,7 +74,6 @@ internal static class LegacyTextDataLoss
             if (row.IsDirectory && source.Size > 0)
             {
                 directorySizes++;
-                directorySample ??= source.Name;
             }
 
             if (row.SizeBytes is not >= 0)
@@ -128,58 +85,14 @@ internal static class LegacyTextDataLoss
             if (!LegacyScdSize.TryParse(size, out var restoredBytes) || restoredBytes != source.Size)
             {
                 precisionSizes++;
-                precisionSample ??= FormattableString.Invariant($"{source.Name}: {source.Size} bytes → {size.Trim()}");
             }
         }
 
-        if (directorySizes > 0)
-        {
-            items.Add(new FileFormatDataLossItem(FileFormatDataLossCategories.Entries,
-                FileFormatDataLossFields.LegacyDirectorySizes, directorySizes, directorySample));
-        }
-
-        if (precisionSizes > 0)
-        {
-            items.Add(new FileFormatDataLossItem(FileFormatDataLossCategories.Entries,
-                FileFormatDataLossFields.SizePrecision, precisionSizes, precisionSample));
-        }
+        if (directorySizes > 0) items.Add(LegacyLossReasons.DirectorySizes, directorySizes);
+        if (precisionSizes > 0) items.Add(LegacyLossReasons.SizePrecision, precisionSizes);
     }
 
-    private static void AddLoss(FileFormatDataLossRequest request, List<FileFormatDataLossItem> items,
-        string name, Func<FileFormatDataLossEntry, bool> isAffected)
-    {
-        var affected = request.Entries.Where(isAffected).ToArray();
-        if (affected.Length > 0)
-        {
-            items.Add(new FileFormatDataLossItem(FileFormatDataLossCategories.Entries, name,
-                affected.Length, QuoteName(affected[0].Name)));
-        }
-    }
-
-    private static void AddNameLoss(FileFormatDataLossRequest request, List<FileFormatDataLossItem> items)
-    {
-        var formatId = request.FormatId.ToLowerInvariant();
-        var affected = 0;
-        string? sample = null;
-        foreach (var entry in request.Entries)
-        {
-            if (!LosesName(entry, formatId))
-            {
-                continue;
-            }
-
-            affected++;
-            sample ??= QuoteName(entry.Name);
-        }
-
-        if (affected > 0)
-        {
-            items.Add(new FileFormatDataLossItem(FileFormatDataLossCategories.Entries,
-                FileFormatDataLossFields.LegacyReservedPathSyntax, affected, sample));
-        }
-    }
-
-    private static bool LosesName(FileFormatDataLossEntry entry, string formatId)
+    private static bool LosesName(CatalogItem entry, string formatId)
     {
         var name = entry.Name.AsSpan();
         if ((formatId is "legacy-scd" or "legacy-scd-binary") && name.Contains('\0'))
@@ -197,17 +110,10 @@ internal static class LegacyTextDataLoss
         {
             // Binary nodes are length-prefixed. A line feed still breaks the size-prefix parser for a file.
             return name.Contains('\n') && entry.Size >= 0 &&
-                !LegacyRowPaths.IsDirectoryKind(entry.Kind);
+                !LegacyRowPaths.IsDirectoryKind(entry.Kind.ToString());
         }
 
         return name.ContainsAny("\r\n");
     }
 
-    private static string QuoteName(string name) =>
-        "\"" + name.Replace("\\", "\\\\", StringComparison.Ordinal)
-            .Replace("\"", "\\\"", StringComparison.Ordinal)
-            .Replace("\r", "\\r", StringComparison.Ordinal)
-            .Replace("\n", "\\n", StringComparison.Ordinal)
-            .Replace("\t", "\\t", StringComparison.Ordinal)
-            .Replace("\0", "\\0", StringComparison.Ordinal) + "\"";
 }
