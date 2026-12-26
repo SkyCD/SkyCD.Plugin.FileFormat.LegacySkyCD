@@ -17,7 +17,7 @@
         <Nullable>enable</Nullable>
         <Company>SkyCD</Company>
         <Authors>SkyCD</Authors>
-        <Version>3.0.0-alpha.17</Version>
+        <Version>3.0.0-alpha.18</Version>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <PackageLicenseFile>LICENSE</PackageLicenseFile>
         <PackageProjectUrl>https://github.com/SkyCD/SkyCD.Plugin.FileFormat.LegacySkyCD</PackageProjectUrl>
@@ -33,8 +33,15 @@
     </ItemGroup>
     <Target Name="PackFormattingRuntimeFiles">
         <ItemGroup>
-            <TfmSpecificPackageFile Include="$(TargetDir)$(AssemblyName).deps.json;$(TargetDir)SkyCD.Text.Formatting.dll;$(TargetDir)Humanizer.dll"
+            <TfmSpecificPackageFile Include="$(MSBuildProjectDirectory)/../../third-party-licenses/SkyCD.Text.Encodings/**/*"
+                                    PackagePath="lib/$(TargetFramework)/third-party-licenses/SkyCD.Text.Encodings/" />
+            <TfmSpecificPackageFile Include="$(MSBuildProjectDirectory)/../../third-party-licenses/UTF.Unknown/**/*"
+                                    PackagePath="lib/$(TargetFramework)/third-party-licenses/UTF.Unknown/" />
+            <TfmSpecificPackageFile Include="$(TargetDir)$(AssemblyName).deps.json;$(TargetDir)SkyCD.Text.Formatting.dll;$(TargetDir)Humanizer.dll;$(TargetDir)SkyCD.Text.Encodings.dll;$(TargetDir)UtfUnknown.dll"
                                     PackagePath="lib/$(TargetFramework)/" />
         </ItemGroup>
     </Target>
+    <ItemGroup>
+        <None Include="../../third-party-licenses/**" Pack="true" PackagePath="third-party-licenses/" />
+    </ItemGroup>
 </Project>

@@ -178,13 +178,13 @@ public class LegacyScdPluginTests
     [InlineData(true, "legacy-scd-binary")]
     public async Task AssessDataLossAsync_ReportsNamesReinterpretedAsSizePrefixes(bool binary, string formatId)
     {
-        var records = new[] { new CatalogRecord("file", "[1 Bytes] report", CatalogRecordKind.File) { Size = -1 } };
+        var records = new[] { new CatalogItem("file", "[1 Bytes] report", CatalogItemKind.File) { Size = -1 } };
         var losses = binary
-            ? await new LegacyScdBinaryPlugin().AssessDataLossAsync("catalog.scd", records.ToAsyncEnumerable())
+            ? await new LegacyScdBinaryPlugin().AssessDataLossAsync("catalog.scd", new InMemoryCatalogRepository(records))
             : await new SkyCD.Plugin.FileFormat.LegacySkyCD.Services.LegacyTextCatalogService()
                 .AssessDataLossAsync(formatId, "catalog.scd", records.ToAsyncEnumerable(), default);
 
-        Assert.Single(losses, item => item.Name == "Paths changed because names resemble legacy size prefixes");
+        Assert.Equal(1, losses["plugins.fileformat.legacyskycd.data_loss.size_shaped_path"]);
     }
 
     [Fact]
